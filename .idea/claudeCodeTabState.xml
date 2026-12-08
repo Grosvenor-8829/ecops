@@ -8,13 +8,12 @@
             <TabSessionState>
               <option name="projectPath" value="E:\ecops" />
               <option name="provider" value="claude" />
-              <option name="cwd" value="E:\ecops" />
-              <option name="model" value="claude-sonnet-5" />
+              <option name="model" value="claude-sonnet-5[1m]" />
               <option name="permissionMode" value="default" />
               <option name="claudeSupplierId" value="__local_settings_json__" />
               <option name="codexSupplierId" value="__session_supplier_unavailable__" />
               <option name="ompApprovalMode" value="" />
-              <option name="reviewTargetId" value="94e3c971-c7db-47c0-9f41-94ab938a26c2" />
+              <option name="reviewTargetId" value="e3f99d98-9d33-42fc-9bb4-8fa613b52091" />
             </TabSessionState>
           </value>
         </entry>
