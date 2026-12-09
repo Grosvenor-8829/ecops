@@ -4,11 +4,11 @@ server:
 spring:
   application:
     name: ecops-backend
+  profiles:
+    active: local
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/ecops?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${MYSQL_USERNAME:root}
-    password: ${MYSQL_PASSWORD:root}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -40,3 +40,7 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+# 支付网关开关：mock（默认）/ alipay（沙箱骨架）
+payment:
+  provider: mock

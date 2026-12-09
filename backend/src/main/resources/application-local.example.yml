@@ -1,0 +1,9 @@
+# =====================================================================
+# 本地私有配置模板（可安全提交到仓库）
+# 使用方式：复制本文件为 application-local.yml，并填入真实凭据。
+# application-local.yml 已被 .gitignore 忽略，不会提交到仓库。
+# =====================================================================
+spring:
+  datasource:
+    username: your_mysql_username
+    password: your_mysql_password
