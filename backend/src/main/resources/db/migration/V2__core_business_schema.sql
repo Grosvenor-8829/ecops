@@ -18,6 +18,9 @@ CREATE TABLE `order`
     total_amount DECIMAL(12, 2) NOT NULL DEFAULT 0.00 COMMENT '订单总金额',
     status       TINYINT        NOT NULL DEFAULT 10 COMMENT '订单状态：10待支付 20已支付待发货 30已发货 40已完成 50已取消 60异常',
     paid_at      DATETIME       DEFAULT NULL COMMENT '支付时间',
+    receiver_name    VARCHAR(50)  DEFAULT NULL COMMENT '收货人姓名（E4 判定）',
+    receiver_phone   VARCHAR(20)  DEFAULT NULL COMMENT '收货人手机号（E4 判定）',
+    receiver_address VARCHAR(255) DEFAULT NULL COMMENT '收货地址（E4 判定）',
     created_at   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     updated_at   DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     created_by   BIGINT         DEFAULT NULL COMMENT '创建人',
@@ -134,3 +137,54 @@ CREATE TABLE logistics_track
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_general_ci COMMENT ='物流轨迹表';
+
+-- ---------------------------------------------------------------------
+-- 商品SKU表（极简）：下单时按 skuId 取单价
+-- 按人类确认的最小字段集，仅保留 created_at。
+-- ---------------------------------------------------------------------
+CREATE TABLE sku
+(
+    id         BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键（即 skuId）',
+    sku_name   VARCHAR(100)   NOT NULL COMMENT '商品名称',
+    price      DECIMAL(12, 2) NOT NULL COMMENT '商品单价',
+    created_at DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='商品SKU表';
+
+-- ---------------------------------------------------------------------
+-- 支付流水表（E1 判定数据来源）
+-- 按人类确认的最小字段集，仅保留 created_at。
+-- ---------------------------------------------------------------------
+CREATE TABLE payment_record
+(
+    id         BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    order_no   VARCHAR(32)    NOT NULL COMMENT '订单号',
+    pay_no     VARCHAR(64)    NOT NULL COMMENT '支付流水号',
+    status     VARCHAR(16)    NOT NULL COMMENT '支付状态：SUCCESS/FAIL',
+    amount     DECIMAL(12, 2) NOT NULL COMMENT '支付金额',
+    created_at DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_order_no (order_no)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='支付流水表';
+
+-- ---------------------------------------------------------------------
+-- 退款记录表（E5 判定数据来源）
+-- 按人类确认的最小字段集，仅保留 created_at。
+-- ---------------------------------------------------------------------
+CREATE TABLE refund_record
+(
+    id         BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    order_no   VARCHAR(32)    NOT NULL COMMENT '订单号',
+    refund_no  VARCHAR(64)    NOT NULL COMMENT '退款流水号',
+    status     VARCHAR(16)    NOT NULL COMMENT '退款状态：SUCCESS/FAIL',
+    amount     DECIMAL(12, 2) NOT NULL COMMENT '退款金额',
+    created_at DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    KEY idx_order_no (order_no)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='退款记录表';
