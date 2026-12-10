@@ -13,6 +13,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/portal/HomeView.vue'),
         meta: { title: '门户首页' },
       },
+      {
+        path: 'order/confirm',
+        name: 'PortalOrderConfirm',
+        component: () => import('../views/portal/OrderConfirm.vue'),
+        meta: { title: '确认订单' },
+      },
     ],
   },
   {
