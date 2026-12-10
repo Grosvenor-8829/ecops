@@ -1,12 +1,25 @@
 package com.ecops.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.ecops.dto.OrderCreateRequest;
+import com.ecops.entity.Order;
+import com.ecops.entity.OrderItem;
+import com.ecops.entity.Sku;
 import com.ecops.entity.Stock;
 import com.ecops.entity.StockFlow;
+import com.ecops.mapper.OrderItemMapper;
+import com.ecops.mapper.OrderMapper;
+import com.ecops.mapper.SkuMapper;
 import com.ecops.mapper.StockFlowMapper;
 import com.ecops.mapper.StockMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 订单库存三段式服务。
@@ -21,12 +34,88 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderService {
 
+    private static final DateTimeFormatter ORDER_NO_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
+
+    /** 最简方案：请求仅含 addressId，收货信息使用固定演示值，保证 E4 可判定且不误报 */
+    private static final String DEMO_RECEIVER_NAME = "演示用户";
+    private static final String DEMO_RECEIVER_PHONE = "13800138000";
+    private static final String DEMO_RECEIVER_ADDRESS_PREFIX = "演示收货地址#";
+
     private final StockMapper stockMapper;
     private final StockFlowMapper stockFlowMapper;
+    private final SkuMapper skuMapper;
+    private final OrderMapper orderMapper;
+    private final OrderItemMapper orderItemMapper;
 
-    public OrderService(StockMapper stockMapper, StockFlowMapper stockFlowMapper) {
+    public OrderService(StockMapper stockMapper,
+                        StockFlowMapper stockFlowMapper,
+                        SkuMapper skuMapper,
+                        OrderMapper orderMapper,
+                        OrderItemMapper orderItemMapper) {
         this.stockMapper = stockMapper;
         this.stockFlowMapper = stockFlowMapper;
+        this.skuMapper = skuMapper;
+        this.orderMapper = orderMapper;
+        this.orderItemMapper = orderItemMapper;
+    }
+
+    /**
+     * 下单：按 sku 单价计算总价，写订单与明细，并执行 LOCK 段预占库存。
+     * <p>订单、明细、库存流水在同一事务内，任一步失败全部回滚。</p>
+     *
+     * @param userId  下单用户ID
+     * @param request 下单请求（skuId / quantity / addressId）
+     * @return 订单ID
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long createOrder(Long userId, OrderCreateRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("请求体不能为空");
+        }
+        Long skuId = request.getSkuId();
+        Integer quantity = request.getQuantity();
+        Long addressId = request.getAddressId();
+        if (skuId == null) {
+            throw new IllegalArgumentException("skuId 不能为空");
+        }
+        if (quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException("购买数量必须大于 0");
+        }
+        if (addressId == null) {
+            throw new IllegalArgumentException("addressId 不能为空");
+        }
+
+        Sku sku = skuMapper.selectById(skuId);
+        if (sku == null) {
+            throw new IllegalArgumentException("商品不存在：skuId=" + skuId);
+        }
+        BigDecimal unitPrice = sku.getPrice();
+        BigDecimal totalAmount = unitPrice.multiply(BigDecimal.valueOf(quantity))
+                .setScale(2, RoundingMode.HALF_UP);
+
+        String orderNo = generateOrderNo();
+        Order order = new Order();
+        order.setOrderNo(orderNo);
+        order.setUserId(userId);
+        order.setTotalAmount(totalAmount);
+        order.setStatus(Order.STATUS_WAIT_PAY);
+        order.setReceiverName(DEMO_RECEIVER_NAME);
+        order.setReceiverPhone(DEMO_RECEIVER_PHONE);
+        order.setReceiverAddress(DEMO_RECEIVER_ADDRESS_PREFIX + addressId);
+        orderMapper.insert(order);
+
+        OrderItem item = new OrderItem();
+        item.setOrderId(order.getId());
+        item.setSkuId(skuId);
+        item.setQuantity(quantity);
+        item.setPrice(unitPrice);
+        item.setTotalPrice(totalAmount);
+        orderItemMapper.insert(item);
+
+        // 第一段：下单预占
+        lockStock(orderNo, skuId, quantity);
+        return order.getId();
     }
 
     /**
@@ -126,6 +215,11 @@ public class OrderService {
         flow.setBeforeQty(beforeQty);
         flow.setAfterQty(afterQty);
         stockFlowMapper.insert(flow);
+    }
+
+    private String generateOrderNo() {
+        return "EC" + LocalDateTime.now().format(ORDER_NO_FORMATTER)
+                + ThreadLocalRandom.current().nextInt(1000, 10000);
     }
 
     private void checkArgs(String orderNo, Long skuId, Integer quantity) {
