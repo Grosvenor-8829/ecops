@@ -24,6 +24,7 @@ const breadcrumbs = computed(() =>
         active-text-color="#409eff"
       >
         <el-menu-item index="/admin">工作台</el-menu-item>
+        <el-menu-item index="/admin/anomalies">异常订单</el-menu-item>
       </el-menu>
     </aside>
 

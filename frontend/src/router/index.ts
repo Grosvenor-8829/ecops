@@ -32,6 +32,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/admin/DashboardView.vue'),
         meta: { title: '工作台' },
       },
+      {
+        path: 'anomalies',
+        name: 'AdminAnomalyList',
+        component: () => import('../views/admin/AnomalyList.vue'),
+        meta: { title: '异常订单' },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/portal' },

@@ -8,6 +8,14 @@ export interface ApiResult<T> {
   data: T
 }
 
+/** 后端统一分页返回体 PageResult<T> */
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  pageNum: number
+  pageSize: number
+}
+
 const http = axios.create({
   baseURL: '/api',
   timeout: 10000,
