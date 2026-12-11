@@ -38,6 +38,7 @@
 - **字段类型**：金额用 `decimal(12,2)`，时间用 `datetime`，布尔用 `tinyint(1)` 且命名 `is_xxx`。
 - **审计字段**：必须包含 `created_at`、`updated_at`、`created_by`、`updated_by`，软删除用 `is_deleted`。
 - **迁移脚本**：Flyway 脚本命名格式为 `V{序号}__{描述}.sql`。
+- - **数据库命名**：开发环境库名固定为 `ecops_dev`，演示/生产环境库名固定为 `ecops_demo`，禁止使用无后缀的裸名。
 
 ## 7. AI 输出与越界规则
 

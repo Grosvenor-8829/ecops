@@ -20,7 +20,7 @@
 
 ### 1. 数据库设计 (Flyway V3)
 
-- **`agent_task` (任务主表)**：字段为 `id`、`order_no`、`anomaly_type`、`status`（枚举：RUNNING、SUCCESS、FAILED）、`result_plan`（text，最终仲裁方案）、`created_at`。
+- **`agent_task` (任务主表)**：字段为 `id`、`order_no`、`anomaly_type`、`status`（枚举：RUNNING、SUCCESS、FAILED、PENDING_MANUAL）、`result_plan`（text，最终仲裁方案）、`created_at`。
 - **`agent_step` (执行步骤)**：字段为 `id`、`task_id`、`agent_name`、`status`（枚举：RUNNING、SUCCESS、FAILED、DEGRADED）、`input_context`（text）、`output_result`（text）、`cost_ms`、`created_at`。
 - **`tool_call_log` (工具日志)**：字段为 `id`、`step_id`、`tool_name`、`params`（text）、`response`（text）、`created_at`。
 
