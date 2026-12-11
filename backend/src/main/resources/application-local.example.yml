@@ -7,3 +7,7 @@ spring:
   datasource:
     username: your_mysql_username
     password: your_mysql_password
+
+# DeepSeek API Key（真实值写入 application-local.yml，禁止提交到仓库）
+deepseek:
+  api-key: sk-your-deepseek-api-key

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ecops.local/schemas/agent-output.json",
+  "title": "ECops Agent Output",
+  "description": "LLM 必须返回纯文本，文本内包含一个 ```json 代码块；Java 侧提取首个 JSON 对象并按本 Schema 校验。禁止使用 Function Calling。",
+  "type": "object",
+  "required": [
+    "action",
+    "params",
+    "reason"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "动作名称",
+      "enum": [
+        "CANCEL_ORDER",
+        "CHANGE_ADDRESS",
+        "LOCK_STOCK",
+        "TRANSFER_STOCK",
+        "RESEND",
+        "INTERCEPT",
+        "REFUND_MONEY",
+        "BLOCK_ACTION",
+        "ISSUE_COUPON",
+        "REPLY_USER",
+        "MANUAL_CHECK"
+      ]
+    },
+    "params": {
+      "type": "object",
+      "description": "动作参数对象，允许为空对象"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "description": "决策原因"
+    }
+  },
+  "examples": [
+    {
+      "action": "LOCK_STOCK",
+      "params": {
+        "skuId": 1001,
+        "qty": 1
+      },
+      "reason": "库存不足，建议调拨"
+    }
+  ]
+}
