@@ -1,0 +1,116 @@
+package com.ecops.service.agent;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * Reviewer 单元测试。
+ */
+class ReviewerTest {
+
+    private Reviewer reviewer;
+
+    @BeforeEach
+    void setUp() {
+        reviewer = new Reviewer(new ObjectMapper());
+    }
+
+    @Test
+    void shouldSelectSingleValidAction() {
+        ReviewResult result = reviewer.review(context("E4"),
+                List.of(result("CHANGE_ADDRESS")), false);
+
+        assertEquals("SUCCESS", result.status());
+        assertEquals("CHANGE_ADDRESS", result.selectedAction());
+        assertFalse(result.plan().isBlank());
+        assertTrue(result.plan().contains("最终动作：CHANGE_ADDRESS"));
+    }
+
+    @Test
+    void shouldPreferBlockActionForFundSafety() {
+        ReviewResult result = reviewer.review(context("E5"), List.of(
+                result("TRANSFER_STOCK"),
+                result("BLOCK_ACTION")), false);
+
+        assertEquals("BLOCK_ACTION", result.selectedAction());
+        assertTrue(result.rule().contains("资金安全"));
+    }
+
+    @Test
+    void shouldPreferTransferStockOverRefund() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(
+                result("REFUND_MONEY"),
+                result("TRANSFER_STOCK")), false);
+
+        assertEquals("TRANSFER_STOCK", result.selectedAction());
+        assertTrue(result.rule().contains("调拨优先于退款"));
+    }
+
+    @Test
+    void shouldPreferResendOverCancel() {
+        ReviewResult result = reviewer.review(context("E2"), List.of(
+                result("CANCEL_ORDER"),
+                result("RESEND")), false);
+
+        assertEquals("RESEND", result.selectedAction());
+    }
+
+    @Test
+    void shouldNotLetCouponOverrideBlockAction() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(
+                result("ISSUE_COUPON"),
+                result("BLOCK_ACTION")), false);
+
+        assertEquals("BLOCK_ACTION", result.selectedAction());
+    }
+
+    @Test
+    void shouldIgnoreDegradedResults() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(
+                AgentResult.fallback("LLM解析失败", "bad"),
+                result("TRANSFER_STOCK")), false);
+
+        assertEquals("SUCCESS", result.status());
+        assertEquals("TRANSFER_STOCK", result.selectedAction());
+        assertTrue(result.plan().contains("[DEGRADED]"));
+    }
+
+    @Test
+    void shouldReturnPendingManualWhenAllDegraded() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(
+                AgentResult.fallback("LLM解析失败", "bad1"),
+                AgentResult.fallback("Agent 执行超时", null)), false);
+
+        assertEquals("PENDING_MANUAL", result.status());
+        assertNull(result.selectedAction());
+        assertTrue(result.plan().contains("PENDING_MANUAL"));
+        assertTrue(result.plan().contains("需人工介入"));
+    }
+
+    @Test
+    void shouldReturnPendingManualWhenPlannerRequiresManual() {
+        ReviewResult result = reviewer.review(context("E9"),
+                List.of(result("TRANSFER_STOCK")), true);
+
+        assertEquals("PENDING_MANUAL", result.status());
+        assertTrue(result.plan().contains("Planner 未识别异常类型"));
+    }
+
+    private AgentContext context(String anomalyType) {
+        return new AgentContext("EC-REVIEW-001", anomalyType);
+    }
+
+    private AgentResult result(String action) {
+        return new AgentResult(action, Map.of("orderNo", "EC-REVIEW-001"),
+                action + " reason", 0.8, "raw-" + action);
+    }
+}
