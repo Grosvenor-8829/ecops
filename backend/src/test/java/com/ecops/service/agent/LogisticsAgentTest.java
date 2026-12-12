@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,6 +38,7 @@ class LogisticsAgentTest {
     private OrderMapper orderMapper;
     private LogisticsTrackMapper logisticsTrackMapper;
     private DeepSeekClient deepSeekClient;
+    private ToolCallLogger toolCallLogger;
     private LogisticsAgent agent;
 
     @BeforeEach
@@ -44,9 +46,10 @@ class LogisticsAgentTest {
         orderMapper = mock(OrderMapper.class);
         logisticsTrackMapper = mock(LogisticsTrackMapper.class);
         deepSeekClient = mock(DeepSeekClient.class);
+        toolCallLogger = mock(ToolCallLogger.class);
         AgentJsonParser parser = new AgentJsonParser(new ObjectMapper());
         agent = new LogisticsAgent(orderMapper, logisticsTrackMapper,
-                deepSeekClient, parser, new ObjectMapper());
+                deepSeekClient, parser, new ObjectMapper(), toolCallLogger);
     }
 
     @Test
@@ -56,13 +59,16 @@ class LogisticsAgentTest {
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
                 "{\"action\":\"INTERCEPT\",\"params\":{\"orderNo\":\"EC003\"},\"reason\":\"物流停滞\"}");
 
-        AgentResult result = agent.execute(new AgentContext("EC003", "E3"));
+        AgentResult result = agent.execute(new AgentContext(1L, 10L, "EC003", "E3"));
 
         assertEquals("INTERCEPT", result.action());
         assertEquals("EC003", result.params().get("orderNo"));
         assertEquals(EXPECTED_CONFIDENCE, result.confidence(), 0.0001);
         assertFalse(result.degraded());
         verify(deepSeekClient).chat(contains("物流执行 Agent"), contains("EC003"));
+        verify(toolCallLogger).record(eq(10L), eq("查订单状态"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查物流轨迹"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查时效"), any(), any());
     }
 
     @Test

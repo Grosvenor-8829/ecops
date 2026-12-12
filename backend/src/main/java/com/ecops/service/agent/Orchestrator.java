@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,7 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * 并行调度器：Planner 选 Agent → {@link CompletableFuture#allOf} 并行执行 → Reviewer 仲裁。
  * <p>每个 Agent 独享一个 {@code agent_step}；单点失败或超时降级为 {@code DEGRADED}，
- * 不阻断其他 Agent。最终方案写入 {@code agent_task.result_plan}。</p>
+ * 不阻断其他 Agent。最终方案写入 {@code agent_task.result_plan}，并通过
+ * {@link AgentEventPublisher} 实时推送 SSE 事件。</p>
  */
 @Service
 public class Orchestrator {
@@ -45,36 +47,61 @@ public class Orchestrator {
     private final AgentTaskMapper agentTaskMapper;
     private final AgentStepMapper agentStepMapper;
     private final ObjectMapper objectMapper;
+    private final AgentEventPublisher eventPublisher;
     private final ExecutorService agentExecutor;
+    private final ExecutorService taskExecutor;
 
     public Orchestrator(Planner planner,
                         Reviewer reviewer,
                         AgentTaskMapper agentTaskMapper,
                         AgentStepMapper agentStepMapper,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        AgentEventPublisher eventPublisher) {
         this.planner = planner;
         this.reviewer = reviewer;
         this.agentTaskMapper = agentTaskMapper;
         this.agentStepMapper = agentStepMapper;
         this.objectMapper = objectMapper;
-        this.agentExecutor = Executors.newFixedThreadPool(AGENT_POOL_SIZE, runnable -> {
-            Thread thread = new Thread(runnable);
-            thread.setName("agent-worker-" + THREAD_SEQ.incrementAndGet());
-            thread.setDaemon(true);
-            return thread;
-        });
+        this.eventPublisher = eventPublisher;
+        this.agentExecutor = Executors.newFixedThreadPool(
+                AGENT_POOL_SIZE, daemonThreadFactory("agent-worker-"));
+        this.taskExecutor = Executors.newCachedThreadPool(
+                daemonThreadFactory("agent-task-"));
     }
 
     @PreDestroy
     public void shutdown() {
         agentExecutor.shutdownNow();
+        taskExecutor.shutdownNow();
     }
 
     /**
-     * 执行一次完整协同任务。
+     * 创建任务并异步执行，立即返回 taskId，供 SSE 订阅。
+     */
+    public Long start(AgentContext context) {
+        AgentTask task = createTask(context);
+        taskExecutor.execute(() -> {
+            try {
+                runTask(task.getId(), context);
+            } catch (Exception e) {
+                String reason = "任务执行失败: " + message(e);
+                log.error("协同任务异常, taskId={}", task.getId(), e);
+                updateTask(task.getId(), AgentTask.STATUS_FAILED, reason);
+                eventPublisher.publishError(task.getId(), reason);
+            }
+        });
+        return task.getId();
+    }
+
+    /**
+     * 同步执行一次完整协同任务（供单测与内部复用）。
      */
     public OrchestrationResult run(AgentContext context) {
         AgentTask task = createTask(context);
+        return runTask(task.getId(), context);
+    }
+
+    private OrchestrationResult runTask(Long taskId, AgentContext context) {
         String contextJson = contextJson(context);
 
         long plannerStart = System.currentTimeMillis();
@@ -83,20 +110,26 @@ public class Orchestrator {
             plan = planner.plan(context);
         } catch (Exception e) {
             String reason = "Planner 执行失败: " + message(e);
-            insertStep(task.getId(), "Planner", AgentStep.STATUS_FAILED,
+            AgentStep plannerStep = insertStep(taskId, "Planner", AgentStep.STATUS_FAILED,
                     contextJson, reason, elapsed(plannerStart));
-            updateTask(task.getId(), ReviewResult.STATUS_FAILED, reason);
-            log.error("Planner 执行失败, taskId={}", task.getId(), e);
-            return new OrchestrationResult(task.getId(), ReviewResult.STATUS_FAILED, reason, List.of());
+            eventPublisher.publishStep(taskId, plannerStep.getId(),
+                    "Planner", reason, AgentStep.STATUS_FAILED);
+            updateTask(taskId, ReviewResult.STATUS_FAILED, reason);
+            eventPublisher.publishError(taskId, reason);
+            log.error("Planner 执行失败, taskId={}", taskId, e);
+            return new OrchestrationResult(taskId, ReviewResult.STATUS_FAILED, reason, List.of());
         }
         int plannerCost = elapsed(plannerStart);
-        insertStep(task.getId(), "Planner",
-                plan.manualRequired() ? AgentStep.STATUS_DEGRADED : AgentStep.STATUS_SUCCESS,
+        String plannerStatus = plan.manualRequired()
+                ? AgentStep.STATUS_DEGRADED : AgentStep.STATUS_SUCCESS;
+        AgentStep plannerStep = insertStep(taskId, "Planner", plannerStatus,
                 contextJson, plan.summary(), plannerCost);
+        eventPublisher.publishStep(taskId, plannerStep.getId(),
+                "Planner", plan.summary(), plannerStatus);
 
-        List<AgentInvocation> invocations = createAgentSteps(task.getId(), contextJson, plan.agents());
-        List<AgentExecution> executions = executeInParallel(invocations, context);
-        executions.forEach(this::updateAgentStep);
+        List<AgentInvocation> invocations = createAgentSteps(taskId, context, contextJson, plan.agents());
+        List<AgentExecution> executions = executeInParallel(invocations);
+        executions.forEach(execution -> updateAgentStep(taskId, execution));
 
         List<AgentResult> results = executions.stream().map(AgentExecution::result).toList();
         long reviewStart = System.currentTimeMillis();
@@ -105,21 +138,33 @@ public class Orchestrator {
             review = reviewer.review(context, results, plan.manualRequired());
         } catch (Exception e) {
             review = ReviewResult.failed("Reviewer 执行失败: " + message(e));
-            log.error("Reviewer 执行失败, taskId={}", task.getId(), e);
+            log.error("Reviewer 执行失败, taskId={}", taskId, e);
         }
         if (review == null) {
             review = ReviewResult.failed("Reviewer 返回为空");
         }
         int reviewCost = elapsed(reviewStart);
-        insertStep(task.getId(), "Reviewer",
-                ReviewResult.STATUS_FAILED.equals(review.status())
-                        ? AgentStep.STATUS_FAILED : AgentStep.STATUS_SUCCESS,
+        String reviewerStatus = ReviewResult.STATUS_FAILED.equals(review.status())
+                ? AgentStep.STATUS_FAILED : AgentStep.STATUS_SUCCESS;
+        AgentStep reviewerStep = insertStep(taskId, "Reviewer", reviewerStatus,
                 contextJson, review.plan(), reviewCost);
+        String reviewerContent = review.selectedAction() == null
+                ? "仲裁结果：" + review.status()
+                : "仲裁结果：" + review.selectedAction();
+        eventPublisher.publishStep(taskId, reviewerStep.getId(),
+                "Reviewer", reviewerContent, reviewerStatus);
 
-        updateTask(task.getId(), review.status(), review.plan());
+        updateTask(taskId, review.status(), review.plan());
+        if (ReviewResult.STATUS_FAILED.equals(review.status())) {
+            eventPublisher.publishError(taskId, review.plan());
+        } else {
+            String message = ReviewResult.STATUS_PENDING_MANUAL.equals(review.status())
+                    ? "任务完成，需人工介入" : "任务完成";
+            eventPublisher.publishDone(taskId, review.status(), message);
+        }
         log.info("协同任务完成, taskId={}, orderNo={}, status={}",
-                task.getId(), context.orderNo(), review.status());
-        return new OrchestrationResult(task.getId(), review.status(), review.plan(), executions);
+                taskId, context.orderNo(), review.status());
+        return new OrchestrationResult(taskId, review.status(), review.plan(), executions);
     }
 
     private AgentTask createTask(AgentContext context) {
@@ -135,6 +180,7 @@ public class Orchestrator {
     }
 
     private List<AgentInvocation> createAgentSteps(Long taskId,
+                                                   AgentContext context,
                                                    String contextJson,
                                                    List<PlannedAgent> agents) {
         List<AgentInvocation> invocations = new ArrayList<>();
@@ -146,16 +192,19 @@ public class Orchestrator {
             step.setInputContext(contextJson);
             step.setCostMs(0);
             agentStepMapper.insert(step);
-            invocations.add(new AgentInvocation(planned.name(), planned.agent(), step.getId()));
+            eventPublisher.publishStep(taskId, step.getId(),
+                    planned.name(), "开始执行", AgentStep.STATUS_RUNNING);
+            AgentContext agentContext = new AgentContext(taskId, step.getId(),
+                    context.orderNo(), context.anomalyType());
+            invocations.add(new AgentInvocation(planned.name(), planned.agent(), step.getId(), agentContext));
         }
         return invocations;
     }
 
-    private List<AgentExecution> executeInParallel(List<AgentInvocation> invocations,
-                                                   AgentContext context) {
+    private List<AgentExecution> executeInParallel(List<AgentInvocation> invocations) {
         List<CompletableFuture<AgentExecution>> futures = invocations.stream()
                 .map(invocation -> CompletableFuture
-                        .supplyAsync(() -> executeSafely(invocation, context), agentExecutor)
+                        .supplyAsync(() -> executeSafely(invocation), agentExecutor)
                         .orTimeout(AGENT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                         .handle((execution, throwable) -> throwable == null
                                 ? execution
@@ -165,10 +214,10 @@ public class Orchestrator {
         return futures.stream().map(CompletableFuture::join).toList();
     }
 
-    private AgentExecution executeSafely(AgentInvocation invocation, AgentContext context) {
+    private AgentExecution executeSafely(AgentInvocation invocation) {
         long start = System.currentTimeMillis();
         try {
-            AgentResult result = invocation.agent().execute(context);
+            AgentResult result = invocation.agent().execute(invocation.context());
             return new AgentExecution(invocation.stepId(), invocation.agentName(),
                     result, elapsed(start), null);
         } catch (Exception e) {
@@ -186,11 +235,12 @@ public class Orchestrator {
                 AgentResult.fallback(reason, null), costMs, reason);
     }
 
-    private void updateAgentStep(AgentExecution execution) {
+    private void updateAgentStep(Long taskId, AgentExecution execution) {
+        String status = execution.result().degraded()
+                ? AgentStep.STATUS_DEGRADED : AgentStep.STATUS_SUCCESS;
         AgentStep update = new AgentStep();
         update.setId(execution.stepId());
-        update.setStatus(execution.result().degraded()
-                ? AgentStep.STATUS_DEGRADED : AgentStep.STATUS_SUCCESS);
+        update.setStatus(status);
         String output = execution.result().rawOutput();
         if (output == null || output.isBlank()) {
             output = execution.errorMessage() != null
@@ -199,14 +249,20 @@ public class Orchestrator {
         update.setOutputResult(output);
         update.setCostMs(execution.costMs());
         agentStepMapper.updateById(update);
+
+        String content = execution.result().degraded()
+                ? "降级：" + execution.result().reason()
+                : "建议动作 " + execution.result().action() + "：" + execution.result().reason();
+        eventPublisher.publishStep(taskId, execution.stepId(),
+                execution.agentName(), content, status);
     }
 
-    private void insertStep(Long taskId,
-                            String agentName,
-                            String status,
-                            String inputContext,
-                            String outputResult,
-                            Integer costMs) {
+    private AgentStep insertStep(Long taskId,
+                                 String agentName,
+                                 String status,
+                                 String inputContext,
+                                 String outputResult,
+                                 Integer costMs) {
         AgentStep step = new AgentStep();
         step.setTaskId(taskId);
         step.setAgentName(agentName);
@@ -215,6 +271,7 @@ public class Orchestrator {
         step.setOutputResult(outputResult);
         step.setCostMs(costMs);
         agentStepMapper.insert(step);
+        return step;
     }
 
     private void updateTask(Long taskId, String status, String resultPlan) {
@@ -265,9 +322,18 @@ public class Orchestrator {
                 ? current.getClass().getSimpleName() : message;
     }
 
+    private static ThreadFactory daemonThreadFactory(String prefix) {
+        return runnable -> {
+            Thread thread = new Thread(runnable);
+            thread.setName(prefix + THREAD_SEQ.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        };
+    }
+
     /**
      * 内部调用信息：Agent + 已创建的 stepId。
      */
-    private record AgentInvocation(String agentName, BaseAgent agent, Long stepId) {
+    private record AgentInvocation(String agentName, BaseAgent agent, Long stepId, AgentContext context) {
     }
 }

@@ -50,29 +50,32 @@ public class RiskAgent implements BaseAgent {
     private final DeepSeekClient deepSeekClient;
     private final AgentJsonParser jsonParser;
     private final ObjectMapper objectMapper;
+    private final ToolCallLogger toolCallLogger;
 
     public RiskAgent(OrderMapper orderMapper,
                      PaymentRecordMapper paymentRecordMapper,
                      RefundRecordMapper refundRecordMapper,
                      DeepSeekClient deepSeekClient,
                      AgentJsonParser jsonParser,
-                     ObjectMapper objectMapper) {
+                     ObjectMapper objectMapper,
+                     ToolCallLogger toolCallLogger) {
         this.orderMapper = orderMapper;
         this.paymentRecordMapper = paymentRecordMapper;
         this.refundRecordMapper = refundRecordMapper;
         this.deepSeekClient = deepSeekClient;
         this.jsonParser = jsonParser;
         this.objectMapper = objectMapper;
+        this.toolCallLogger = toolCallLogger;
     }
 
     @Override
     public AgentResult execute(AgentContext context) {
-        Order order = queryOrder(context.orderNo());
+        Order order = queryOrder(context);
         if (order == null) {
             return AgentResult.fallback("订单不存在: " + context.orderNo(), null);
         }
-        List<PaymentRecord> payments = queryPayments(context.orderNo());
-        List<RefundRecord> refunds = queryRefunds(context.orderNo());
+        List<PaymentRecord> payments = queryPayments(context, context.orderNo());
+        List<RefundRecord> refunds = queryRefunds(context, context.orderNo());
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNo", order.getOrderNo());
@@ -84,6 +87,8 @@ public class RiskAgent implements BaseAgent {
         data.put("payments", toPaymentData(payments));
         data.put("refunds", toRefundData(refunds));
         data.put("riskRules", RISK_RULES);
+        toolCallLogger.record(context.stepId(), "查风控规则",
+                Map.of("anomalyType", context.anomalyType()), RISK_RULES);
 
         String systemPrompt = AgentSupport.systemPrompt(
                 "你是 ECops 的支付风控执行 Agent，负责查询支付流水与退款流水，并结合本地风控规则给出处理建议。",
@@ -102,22 +107,31 @@ public class RiskAgent implements BaseAgent {
         return result;
     }
 
-    private Order queryOrder(String orderNo) {
-        return orderMapper.selectOne(new LambdaQueryWrapper<Order>()
-                .eq(Order::getOrderNo, orderNo)
+    private Order queryOrder(AgentContext context) {
+        Map<String, Object> params = Map.of("orderNo", context.orderNo());
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, context.orderNo())
                 .eq(Order::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查订单状态", params, order);
+        return order;
     }
 
-    private List<PaymentRecord> queryPayments(String orderNo) {
+    private List<PaymentRecord> queryPayments(AgentContext context, String orderNo) {
         List<PaymentRecord> records = paymentRecordMapper.selectList(new LambdaQueryWrapper<PaymentRecord>()
                 .eq(PaymentRecord::getOrderNo, orderNo));
-        return records == null ? List.of() : records;
+        List<PaymentRecord> result = records == null ? List.of() : records;
+        toolCallLogger.record(context.stepId(), "查支付流水",
+                Map.of("orderNo", orderNo), result);
+        return result;
     }
 
-    private List<RefundRecord> queryRefunds(String orderNo) {
+    private List<RefundRecord> queryRefunds(AgentContext context, String orderNo) {
         List<RefundRecord> records = refundRecordMapper.selectList(new LambdaQueryWrapper<RefundRecord>()
                 .eq(RefundRecord::getOrderNo, orderNo));
-        return records == null ? List.of() : records;
+        List<RefundRecord> result = records == null ? List.of() : records;
+        toolCallLogger.record(context.stepId(), "查退款流水",
+                Map.of("orderNo", orderNo), result);
+        return result;
     }
 
     private List<Map<String, Object>> toPaymentData(List<PaymentRecord> payments) {

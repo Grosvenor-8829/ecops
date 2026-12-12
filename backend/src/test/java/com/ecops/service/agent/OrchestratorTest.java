@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
@@ -35,6 +36,7 @@ class OrchestratorTest {
     private Reviewer reviewer;
     private AgentTaskMapper agentTaskMapper;
     private AgentStepMapper agentStepMapper;
+    private AgentEventPublisher eventPublisher;
     private Orchestrator orchestrator;
 
     @BeforeEach
@@ -43,6 +45,7 @@ class OrchestratorTest {
         reviewer = mock(Reviewer.class);
         agentTaskMapper = mock(AgentTaskMapper.class);
         agentStepMapper = mock(AgentStepMapper.class);
+        eventPublisher = mock(AgentEventPublisher.class);
 
         BaseAgent orderAgent = context -> new AgentResult("CHANGE_ADDRESS",
                 Map.of("receiverAddress", "新地址"), "地址异常", 0.8, "raw-order");
@@ -78,7 +81,7 @@ class OrchestratorTest {
         });
 
         orchestrator = new Orchestrator(planner, reviewer,
-                agentTaskMapper, agentStepMapper, new ObjectMapper());
+                agentTaskMapper, agentStepMapper, new ObjectMapper(), eventPublisher);
     }
 
     @AfterEach
@@ -127,5 +130,8 @@ class OrchestratorTest {
         assertFalse(updatedTask.getResultPlan().isBlank());
 
         verify(reviewer).review(any(AgentContext.class), anyList(), eq(false));
+        verify(eventPublisher, atLeast(4))
+                .publishStep(eq(1L), any(), anyString(), anyString(), anyString());
+        verify(eventPublisher).publishDone(eq(1L), eq("SUCCESS"), anyString());
     }
 }

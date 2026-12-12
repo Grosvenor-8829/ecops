@@ -24,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -44,6 +46,7 @@ class InventoryAgentTest {
     private StockMapper stockMapper;
     private StockFlowMapper stockFlowMapper;
     private DeepSeekClient deepSeekClient;
+    private ToolCallLogger toolCallLogger;
     private InventoryAgent agent;
 
     @BeforeEach
@@ -53,9 +56,10 @@ class InventoryAgentTest {
         stockMapper = mock(StockMapper.class);
         stockFlowMapper = mock(StockFlowMapper.class);
         deepSeekClient = mock(DeepSeekClient.class);
+        toolCallLogger = mock(ToolCallLogger.class);
         AgentJsonParser parser = new AgentJsonParser(new ObjectMapper());
         agent = new InventoryAgent(orderMapper, orderItemMapper, stockMapper, stockFlowMapper,
-                deepSeekClient, parser, new ObjectMapper());
+                deepSeekClient, parser, new ObjectMapper(), toolCallLogger);
     }
 
     @Test
@@ -64,13 +68,17 @@ class InventoryAgentTest {
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
                 "{\"action\":\"TRANSFER_STOCK\",\"params\":{\"skuId\":1001,\"qty\":1},\"reason\":\"可用库存不足\"}");
 
-        AgentResult result = agent.execute(new AgentContext("EC002", "E1"));
+        AgentResult result = agent.execute(new AgentContext(1L, 10L, "EC002", "E1"));
 
         assertEquals("TRANSFER_STOCK", result.action());
         assertEquals(1001, ((Number) result.params().get("skuId")).intValue());
         assertEquals(EXPECTED_CONFIDENCE, result.confidence(), 0.0001);
         assertFalse(result.degraded());
         verify(deepSeekClient).chat(contains("库存执行 Agent"), contains("EC002"));
+        verify(toolCallLogger).record(eq(10L), eq("查订单状态"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查订单明细"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查库存流水"), any(), any());
+        verify(toolCallLogger, times(2)).record(eq(10L), eq("查可用库存"), any(), any());
     }
 
     @Test

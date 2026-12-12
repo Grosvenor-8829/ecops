@@ -35,27 +35,41 @@ public class LogisticsAgent implements BaseAgent {
     private final DeepSeekClient deepSeekClient;
     private final AgentJsonParser jsonParser;
     private final ObjectMapper objectMapper;
+    private final ToolCallLogger toolCallLogger;
 
     public LogisticsAgent(OrderMapper orderMapper,
                           LogisticsTrackMapper logisticsTrackMapper,
                           DeepSeekClient deepSeekClient,
                           AgentJsonParser jsonParser,
-                          ObjectMapper objectMapper) {
+                          ObjectMapper objectMapper,
+                          ToolCallLogger toolCallLogger) {
         this.orderMapper = orderMapper;
         this.logisticsTrackMapper = logisticsTrackMapper;
         this.deepSeekClient = deepSeekClient;
         this.jsonParser = jsonParser;
         this.objectMapper = objectMapper;
+        this.toolCallLogger = toolCallLogger;
     }
 
     @Override
     public AgentResult execute(AgentContext context) {
-        Order order = queryOrder(context.orderNo());
+        Order order = queryOrder(context);
         if (order == null) {
             return AgentResult.fallback("订单不存在: " + context.orderNo(), null);
         }
-        LogisticsTrack track = queryTrack(context.orderNo());
+        LogisticsTrack track = queryTrack(context, context.orderNo());
         LocalDateTime now = LocalDateTime.now();
+        Long hoursSincePaid = hoursBetween(order.getPaidAt(), now);
+        Long hoursSinceLastTrack = track == null ? null : hoursBetween(track.getLastTrackAt(), now);
+
+        Map<String, Object> timingParams = new LinkedHashMap<>();
+        timingParams.put("paidAt", AgentSupport.dateTimeText(order.getPaidAt()));
+        timingParams.put("lastTrackAt",
+                track == null ? null : AgentSupport.dateTimeText(track.getLastTrackAt()));
+        Map<String, Object> timingResponse = new LinkedHashMap<>();
+        timingResponse.put("hoursSincePaid", hoursSincePaid);
+        timingResponse.put("hoursSinceLastTrack", hoursSinceLastTrack);
+        toolCallLogger.record(context.stepId(), "查时效", timingParams, timingResponse);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNo", order.getOrderNo());
@@ -64,14 +78,14 @@ public class LogisticsAgent implements BaseAgent {
         data.put("orderStatusText", AgentSupport.orderStatusText(order.getStatus()));
         data.put("totalAmount", order.getTotalAmount());
         data.put("paidAt", AgentSupport.dateTimeText(order.getPaidAt()));
-        data.put("hoursSincePaid", hoursBetween(order.getPaidAt(), now));
+        data.put("hoursSincePaid", hoursSincePaid);
         if (track == null) {
             data.put("track", null);
         } else {
             Map<String, Object> trackData = new LinkedHashMap<>();
             trackData.put("status", track.getStatus());
             trackData.put("lastTrackAt", AgentSupport.dateTimeText(track.getLastTrackAt()));
-            trackData.put("hoursSinceLastTrack", hoursBetween(track.getLastTrackAt(), now));
+            trackData.put("hoursSinceLastTrack", hoursSinceLastTrack);
             data.put("track", trackData);
         }
 
@@ -92,16 +106,22 @@ public class LogisticsAgent implements BaseAgent {
         return result;
     }
 
-    private Order queryOrder(String orderNo) {
-        return orderMapper.selectOne(new LambdaQueryWrapper<Order>()
-                .eq(Order::getOrderNo, orderNo)
+    private Order queryOrder(AgentContext context) {
+        Map<String, Object> params = Map.of("orderNo", context.orderNo());
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, context.orderNo())
                 .eq(Order::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查订单状态", params, order);
+        return order;
     }
 
-    private LogisticsTrack queryTrack(String orderNo) {
-        return logisticsTrackMapper.selectOne(new LambdaQueryWrapper<LogisticsTrack>()
+    private LogisticsTrack queryTrack(AgentContext context, String orderNo) {
+        LogisticsTrack track = logisticsTrackMapper.selectOne(new LambdaQueryWrapper<LogisticsTrack>()
                 .eq(LogisticsTrack::getOrderNo, orderNo)
                 .eq(LogisticsTrack::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查物流轨迹",
+                Map.of("orderNo", orderNo), track);
+        return track;
     }
 
     private Long hoursBetween(LocalDateTime from, LocalDateTime to) {

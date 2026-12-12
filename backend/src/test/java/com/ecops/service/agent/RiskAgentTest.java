@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,6 +42,7 @@ class RiskAgentTest {
     private PaymentRecordMapper paymentRecordMapper;
     private RefundRecordMapper refundRecordMapper;
     private DeepSeekClient deepSeekClient;
+    private ToolCallLogger toolCallLogger;
     private RiskAgent agent;
 
     @BeforeEach
@@ -49,9 +51,10 @@ class RiskAgentTest {
         paymentRecordMapper = mock(PaymentRecordMapper.class);
         refundRecordMapper = mock(RefundRecordMapper.class);
         deepSeekClient = mock(DeepSeekClient.class);
+        toolCallLogger = mock(ToolCallLogger.class);
         AgentJsonParser parser = new AgentJsonParser(new ObjectMapper());
         agent = new RiskAgent(orderMapper, paymentRecordMapper, refundRecordMapper,
-                deepSeekClient, parser, new ObjectMapper());
+                deepSeekClient, parser, new ObjectMapper(), toolCallLogger);
     }
 
     @Test
@@ -64,13 +67,17 @@ class RiskAgentTest {
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
                 "{\"action\":\"BLOCK_ACTION\",\"params\":{\"orderNo\":\"EC005\"},\"reason\":\"退款金额异常\"}");
 
-        AgentResult result = agent.execute(new AgentContext("EC005", "E5"));
+        AgentResult result = agent.execute(new AgentContext(1L, 10L, "EC005", "E5"));
 
         assertEquals("BLOCK_ACTION", result.action());
         assertEquals("EC005", result.params().get("orderNo"));
         assertEquals(EXPECTED_CONFIDENCE, result.confidence(), 0.0001);
         assertFalse(result.degraded());
         verify(deepSeekClient).chat(contains("支付风控执行 Agent"), contains("风控规则"));
+        verify(toolCallLogger).record(eq(10L), eq("查订单状态"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查支付流水"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查退款流水"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查风控规则"), any(), any());
     }
 
     @Test

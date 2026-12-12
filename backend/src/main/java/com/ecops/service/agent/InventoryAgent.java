@@ -41,6 +41,7 @@ public class InventoryAgent implements BaseAgent {
     private final DeepSeekClient deepSeekClient;
     private final AgentJsonParser jsonParser;
     private final ObjectMapper objectMapper;
+    private final ToolCallLogger toolCallLogger;
 
     public InventoryAgent(OrderMapper orderMapper,
                           OrderItemMapper orderItemMapper,
@@ -48,7 +49,8 @@ public class InventoryAgent implements BaseAgent {
                           StockFlowMapper stockFlowMapper,
                           DeepSeekClient deepSeekClient,
                           AgentJsonParser jsonParser,
-                          ObjectMapper objectMapper) {
+                          ObjectMapper objectMapper,
+                          ToolCallLogger toolCallLogger) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.stockMapper = stockMapper;
@@ -56,16 +58,17 @@ public class InventoryAgent implements BaseAgent {
         this.deepSeekClient = deepSeekClient;
         this.jsonParser = jsonParser;
         this.objectMapper = objectMapper;
+        this.toolCallLogger = toolCallLogger;
     }
 
     @Override
     public AgentResult execute(AgentContext context) {
-        Order order = queryOrder(context.orderNo());
+        Order order = queryOrder(context);
         if (order == null) {
             return AgentResult.fallback("订单不存在: " + context.orderNo(), null);
         }
-        List<OrderItem> items = queryOrderItems(order.getId());
-        Map<Long, List<StockFlow>> flowsBySku = groupFlowsBySku(queryStockFlows(context.orderNo()));
+        List<OrderItem> items = queryOrderItems(context, order.getId());
+        Map<Long, List<StockFlow>> flowsBySku = groupFlowsBySku(queryStockFlows(context, context.orderNo()));
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNo", order.getOrderNo());
@@ -74,7 +77,7 @@ public class InventoryAgent implements BaseAgent {
         data.put("orderStatusText", AgentSupport.orderStatusText(order.getStatus()));
         data.put("totalAmount", order.getTotalAmount());
         data.put("paidAt", AgentSupport.dateTimeText(order.getPaidAt()));
-        data.put("items", toItemData(items, flowsBySku));
+        data.put("items", toItemData(context, items, flowsBySku));
 
         String systemPrompt = AgentSupport.systemPrompt(
                 "你是 ECops 的库存执行 Agent，负责查询可用库存与库存流水，并针对库存类异常给出处理建议。",
@@ -93,33 +96,45 @@ public class InventoryAgent implements BaseAgent {
         return result;
     }
 
-    private Order queryOrder(String orderNo) {
-        return orderMapper.selectOne(new LambdaQueryWrapper<Order>()
-                .eq(Order::getOrderNo, orderNo)
+    private Order queryOrder(AgentContext context) {
+        Map<String, Object> params = Map.of("orderNo", context.orderNo());
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, context.orderNo())
                 .eq(Order::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查订单状态", params, order);
+        return order;
     }
 
-    private List<OrderItem> queryOrderItems(Long orderId) {
+    private List<OrderItem> queryOrderItems(AgentContext context, Long orderId) {
         if (orderId == null) {
             return List.of();
         }
         List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
                 .eq(OrderItem::getOrderId, orderId)
                 .eq(OrderItem::getIsDeleted, 0));
-        return items == null ? List.of() : items;
+        List<OrderItem> result = items == null ? List.of() : items;
+        toolCallLogger.record(context.stepId(), "查订单明细",
+                Map.of("orderId", orderId), result);
+        return result;
     }
 
-    private List<StockFlow> queryStockFlows(String orderNo) {
+    private List<StockFlow> queryStockFlows(AgentContext context, String orderNo) {
         List<StockFlow> flows = stockFlowMapper.selectList(new LambdaQueryWrapper<StockFlow>()
                 .eq(StockFlow::getOrderNo, orderNo)
                 .eq(StockFlow::getIsDeleted, 0));
-        return flows == null ? List.of() : flows;
+        List<StockFlow> result = flows == null ? List.of() : flows;
+        toolCallLogger.record(context.stepId(), "查库存流水",
+                Map.of("orderNo", orderNo), result);
+        return result;
     }
 
-    private Stock queryStock(Long skuId) {
-        return stockMapper.selectOne(new LambdaQueryWrapper<Stock>()
+    private Stock queryStock(AgentContext context, Long skuId) {
+        Stock stock = stockMapper.selectOne(new LambdaQueryWrapper<Stock>()
                 .eq(Stock::getSkuId, skuId)
                 .eq(Stock::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查可用库存",
+                Map.of("skuId", skuId), stock);
+        return stock;
     }
 
     private Map<Long, List<StockFlow>> groupFlowsBySku(List<StockFlow> flows) {
@@ -130,7 +145,8 @@ public class InventoryAgent implements BaseAgent {
         return result;
     }
 
-    private List<Map<String, Object>> toItemData(List<OrderItem> items,
+    private List<Map<String, Object>> toItemData(AgentContext context,
+                                                 List<OrderItem> items,
                                                  Map<Long, List<StockFlow>> flowsBySku) {
         List<Map<String, Object>> result = new ArrayList<>();
         for (OrderItem item : items) {
@@ -138,7 +154,7 @@ public class InventoryAgent implements BaseAgent {
             itemData.put("skuId", item.getSkuId());
             itemData.put("quantity", item.getQuantity());
 
-            Stock stock = queryStock(item.getSkuId());
+            Stock stock = queryStock(context, item.getSkuId());
             if (stock == null) {
                 itemData.put("stock", null);
             } else {

@@ -34,26 +34,29 @@ public class OrderAgent implements BaseAgent {
     private final DeepSeekClient deepSeekClient;
     private final AgentJsonParser jsonParser;
     private final ObjectMapper objectMapper;
+    private final ToolCallLogger toolCallLogger;
 
     public OrderAgent(OrderMapper orderMapper,
                       OrderItemMapper orderItemMapper,
                       DeepSeekClient deepSeekClient,
                       AgentJsonParser jsonParser,
-                      ObjectMapper objectMapper) {
+                      ObjectMapper objectMapper,
+                      ToolCallLogger toolCallLogger) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.deepSeekClient = deepSeekClient;
         this.jsonParser = jsonParser;
         this.objectMapper = objectMapper;
+        this.toolCallLogger = toolCallLogger;
     }
 
     @Override
     public AgentResult execute(AgentContext context) {
-        Order order = queryOrder(context.orderNo());
+        Order order = queryOrder(context);
         if (order == null) {
             return AgentResult.fallback("订单不存在: " + context.orderNo(), null);
         }
-        List<OrderItem> items = queryOrderItems(order.getId());
+        List<OrderItem> items = queryOrderItems(context, order.getId());
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNo", order.getOrderNo());
@@ -84,20 +87,26 @@ public class OrderAgent implements BaseAgent {
         return result;
     }
 
-    private Order queryOrder(String orderNo) {
-        return orderMapper.selectOne(new LambdaQueryWrapper<Order>()
-                .eq(Order::getOrderNo, orderNo)
+    private Order queryOrder(AgentContext context) {
+        Map<String, Object> params = Map.of("orderNo", context.orderNo());
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, context.orderNo())
                 .eq(Order::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查订单状态", params, order);
+        return order;
     }
 
-    private List<OrderItem> queryOrderItems(Long orderId) {
+    private List<OrderItem> queryOrderItems(AgentContext context, Long orderId) {
         if (orderId == null) {
             return List.of();
         }
         List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
                 .eq(OrderItem::getOrderId, orderId)
                 .eq(OrderItem::getIsDeleted, 0));
-        return items == null ? List.of() : items;
+        List<OrderItem> result = items == null ? List.of() : items;
+        toolCallLogger.record(context.stepId(), "查订单明细",
+                Map.of("orderId", orderId), result);
+        return result;
     }
 
     private List<Map<String, Object>> toItemData(List<OrderItem> items) {

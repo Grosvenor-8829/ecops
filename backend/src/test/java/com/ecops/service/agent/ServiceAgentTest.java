@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,6 +40,7 @@ class ServiceAgentTest {
     private OrderMapper orderMapper;
     private OrderAnomalyMapper orderAnomalyMapper;
     private DeepSeekClient deepSeekClient;
+    private ToolCallLogger toolCallLogger;
     private ServiceAgent agent;
 
     @BeforeEach
@@ -46,9 +48,10 @@ class ServiceAgentTest {
         orderMapper = mock(OrderMapper.class);
         orderAnomalyMapper = mock(OrderAnomalyMapper.class);
         deepSeekClient = mock(DeepSeekClient.class);
+        toolCallLogger = mock(ToolCallLogger.class);
         AgentJsonParser parser = new AgentJsonParser(new ObjectMapper());
         agent = new ServiceAgent(orderMapper, orderAnomalyMapper,
-                deepSeekClient, parser, new ObjectMapper());
+                deepSeekClient, parser, new ObjectMapper(), toolCallLogger);
     }
 
     @Test
@@ -59,7 +62,7 @@ class ServiceAgentTest {
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
                 "{\"action\":\"ISSUE_COUPON\",\"params\":{\"amount\":10},\"reason\":\"E1 补偿\"}");
 
-        AgentResult result = agent.execute(new AgentContext("EC006", "E1"));
+        AgentResult result = agent.execute(new AgentContext(1L, 10L, "EC006", "E1"));
 
         assertEquals("ISSUE_COUPON", result.action());
         assertEquals(10, ((Number) result.params().get("amount")).intValue());
@@ -70,6 +73,9 @@ class ServiceAgentTest {
         verify(deepSeekClient).chat(contains("客服执行 Agent"), userPromptCaptor.capture());
         assertTrue(userPromptCaptor.getValue().contains("发放 10 元优惠券"));
         assertTrue(userPromptCaptor.getValue().contains("未处理"));
+        verify(toolCallLogger).record(eq(10L), eq("查订单状态"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查异常工单"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查补偿规则"), any(), any());
     }
 
     @Test

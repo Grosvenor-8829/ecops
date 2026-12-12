@@ -69,26 +69,33 @@ public class ServiceAgent implements BaseAgent {
     private final DeepSeekClient deepSeekClient;
     private final AgentJsonParser jsonParser;
     private final ObjectMapper objectMapper;
+    private final ToolCallLogger toolCallLogger;
 
     public ServiceAgent(OrderMapper orderMapper,
                         OrderAnomalyMapper orderAnomalyMapper,
                         DeepSeekClient deepSeekClient,
                         AgentJsonParser jsonParser,
-                        ObjectMapper objectMapper) {
+                        ObjectMapper objectMapper,
+                        ToolCallLogger toolCallLogger) {
         this.orderMapper = orderMapper;
         this.orderAnomalyMapper = orderAnomalyMapper;
         this.deepSeekClient = deepSeekClient;
         this.jsonParser = jsonParser;
         this.objectMapper = objectMapper;
+        this.toolCallLogger = toolCallLogger;
     }
 
     @Override
     public AgentResult execute(AgentContext context) {
-        Order order = queryOrder(context.orderNo());
+        Order order = queryOrder(context);
         if (order == null) {
             return AgentResult.fallback("订单不存在: " + context.orderNo(), null);
         }
-        List<OrderAnomaly> tickets = queryTickets(context.orderNo());
+        List<OrderAnomaly> tickets = queryTickets(context, context.orderNo());
+        String compensationRule = COMPENSATION_RULES.getOrDefault(
+                context.anomalyType(), "无匹配补偿规则");
+        toolCallLogger.record(context.stepId(), "查补偿规则",
+                Map.of("anomalyType", context.anomalyType()), compensationRule);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNo", order.getOrderNo());
@@ -98,8 +105,7 @@ public class ServiceAgent implements BaseAgent {
         data.put("totalAmount", order.getTotalAmount());
         data.put("paidAt", AgentSupport.dateTimeText(order.getPaidAt()));
         data.put("tickets", toTicketData(tickets));
-        data.put("compensationRule",
-                COMPENSATION_RULES.getOrDefault(context.anomalyType(), "无匹配补偿规则"));
+        data.put("compensationRule", compensationRule);
 
         String systemPrompt = AgentSupport.systemPrompt(
                 "你是 ECops 的客服执行 Agent，负责查询异常工单与补偿规则，并给出客服处理建议。",
@@ -118,18 +124,24 @@ public class ServiceAgent implements BaseAgent {
         return result;
     }
 
-    private Order queryOrder(String orderNo) {
-        return orderMapper.selectOne(new LambdaQueryWrapper<Order>()
-                .eq(Order::getOrderNo, orderNo)
+    private Order queryOrder(AgentContext context) {
+        Map<String, Object> params = Map.of("orderNo", context.orderNo());
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, context.orderNo())
                 .eq(Order::getIsDeleted, 0));
+        toolCallLogger.record(context.stepId(), "查订单状态", params, order);
+        return order;
     }
 
-    private List<OrderAnomaly> queryTickets(String orderNo) {
+    private List<OrderAnomaly> queryTickets(AgentContext context, String orderNo) {
         List<OrderAnomaly> tickets = orderAnomalyMapper.selectList(new LambdaQueryWrapper<OrderAnomaly>()
                 .eq(OrderAnomaly::getOrderNo, orderNo)
                 .eq(OrderAnomaly::getIsDeleted, 0)
                 .orderByDesc(OrderAnomaly::getDetectTime));
-        return tickets == null ? List.of() : tickets;
+        List<OrderAnomaly> result = tickets == null ? List.of() : tickets;
+        toolCallLogger.record(context.stepId(), "查异常工单",
+                Map.of("orderNo", orderNo), result);
+        return result;
     }
 
     private List<Map<String, Object>> toTicketData(List<OrderAnomaly> tickets) {

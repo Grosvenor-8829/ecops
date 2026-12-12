@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -39,6 +40,7 @@ class OrderAgentTest {
     private OrderMapper orderMapper;
     private OrderItemMapper orderItemMapper;
     private DeepSeekClient deepSeekClient;
+    private ToolCallLogger toolCallLogger;
     private OrderAgent agent;
 
     @BeforeEach
@@ -46,8 +48,10 @@ class OrderAgentTest {
         orderMapper = mock(OrderMapper.class);
         orderItemMapper = mock(OrderItemMapper.class);
         deepSeekClient = mock(DeepSeekClient.class);
+        toolCallLogger = mock(ToolCallLogger.class);
         AgentJsonParser parser = new AgentJsonParser(new ObjectMapper());
-        agent = new OrderAgent(orderMapper, orderItemMapper, deepSeekClient, parser, new ObjectMapper());
+        agent = new OrderAgent(orderMapper, orderItemMapper, deepSeekClient, parser,
+                new ObjectMapper(), toolCallLogger);
     }
 
     @Test
@@ -57,7 +61,7 @@ class OrderAgentTest {
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
                 "```json\n{\"action\":\"CHANGE_ADDRESS\",\"params\":{\"receiverAddress\":\"新地址\"},\"reason\":\"地址为空\"}\n```");
 
-        AgentResult result = agent.execute(new AgentContext("EC001", "E4"));
+        AgentResult result = agent.execute(new AgentContext(1L, 10L, "EC001", "E4"));
 
         assertEquals("CHANGE_ADDRESS", result.action());
         assertEquals("新地址", result.params().get("receiverAddress"));
@@ -66,6 +70,8 @@ class OrderAgentTest {
         assertFalse(result.degraded());
         assertTrue(result.rawOutput().contains("CHANGE_ADDRESS"));
         verify(deepSeekClient).chat(contains("订单执行 Agent"), contains("EC001"));
+        verify(toolCallLogger).record(eq(10L), eq("查订单状态"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查订单明细"), any(), any());
     }
 
     @Test
