@@ -1,5 +1,6 @@
 package com.ecops.service.agent;
 
+import com.ecops.entity.AgentApproval;
 import com.ecops.entity.AgentStep;
 import com.ecops.entity.AgentTask;
 import com.ecops.mapper.AgentStepMapper;
@@ -34,6 +35,7 @@ class OrchestratorTest {
 
     private Planner planner;
     private Reviewer reviewer;
+    private ApprovalService approvalService;
     private AgentTaskMapper agentTaskMapper;
     private AgentStepMapper agentStepMapper;
     private AgentEventPublisher eventPublisher;
@@ -43,6 +45,7 @@ class OrchestratorTest {
     void setUp() {
         planner = mock(Planner.class);
         reviewer = mock(Reviewer.class);
+        approvalService = mock(ApprovalService.class);
         agentTaskMapper = mock(AgentTaskMapper.class);
         agentStepMapper = mock(AgentStepMapper.class);
         eventPublisher = mock(AgentEventPublisher.class);
@@ -80,7 +83,7 @@ class OrchestratorTest {
             return 1;
         });
 
-        orchestrator = new Orchestrator(planner, reviewer,
+        orchestrator = new Orchestrator(planner, reviewer, approvalService,
                 agentTaskMapper, agentStepMapper, new ObjectMapper(), eventPublisher);
     }
 
@@ -133,5 +136,33 @@ class OrchestratorTest {
         verify(eventPublisher, atLeast(4))
                 .publishStep(eq(1L), any(), anyString(), anyString(), anyString());
         verify(eventPublisher).publishDone(eq(1L), eq("SUCCESS"), anyString());
+    }
+
+    @Test
+    void shouldCreateApprovalAndMarkTaskPendingManualWhenApprovalRequired() {
+        when(reviewer.review(any(AgentContext.class), anyList(), eq(false))).thenReturn(
+                ReviewResult.success("最终方案：TRANSFER_STOCK", "TRANSFER_STOCK",
+                        Map.of("skuId", 1001), "库存准确优先",
+                        true, "STOCK_VS_REFUND", "调拨与退款冲突"));
+
+        AgentApproval approval = new AgentApproval();
+        approval.setActionId("AP-1");
+        approval.setTaskId(1L);
+        approval.setActionType("TRANSFER_STOCK");
+        approval.setStatus(AgentApproval.STATUS_PENDING);
+        when(approvalService.createPending(eq(1L), eq("EC-E1-001"), eq("TRANSFER_STOCK"),
+                any(), eq("STOCK_VS_REFUND"), anyString())).thenReturn(approval);
+
+        OrchestrationResult result = orchestrator.run(new AgentContext("EC-E1-001", "E1"));
+
+        assertEquals("PENDING_MANUAL", result.status());
+        assertTrue(result.resultPlan().contains("AP-1"));
+
+        ArgumentCaptor<AgentTask> taskCaptor = ArgumentCaptor.forClass(AgentTask.class);
+        verify(agentTaskMapper).updateById(taskCaptor.capture());
+        assertEquals(AgentTask.STATUS_PENDING_MANUAL, taskCaptor.getValue().getStatus());
+        verify(approvalService).createPending(eq(1L), eq("EC-E1-001"), eq("TRANSFER_STOCK"),
+                any(), eq("STOCK_VS_REFUND"), anyString());
+        verify(eventPublisher).publishDone(eq(1L), eq("PENDING_MANUAL"), eq("任务完成，待人工审批"));
     }
 }

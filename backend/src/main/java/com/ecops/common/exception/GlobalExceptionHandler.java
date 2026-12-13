@@ -29,6 +29,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 审批状态非法流转：统一返回 HTTP 409 与 ILLEGAL_STATE_TRANSITION。
+     */
+    @ExceptionHandler(IllegalStateTransitionException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Result<Void> handleIllegalStateTransition(IllegalStateTransitionException e) {
+        log.warn("审批状态非法流转, taskId={}, actionId={}, {} -> {}",
+                e.getTaskId(), e.getActionId(), e.getFromStatus(), e.getToStatus());
+        return Result.error(HttpStatus.CONFLICT.value(), IllegalStateTransitionException.ERROR_CODE);
+    }
+
+    /**
      * 兜底异常。
      */
     @ExceptionHandler(Exception.class)

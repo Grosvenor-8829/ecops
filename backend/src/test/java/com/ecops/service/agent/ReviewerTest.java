@@ -31,6 +31,8 @@ class ReviewerTest {
 
         assertEquals("SUCCESS", result.status());
         assertEquals("CHANGE_ADDRESS", result.selectedAction());
+        assertFalse(result.approvalRequired());
+        assertEquals(ReviewResult.CONFLICT_NONE, result.conflictType());
         assertFalse(result.plan().isBlank());
         assertTrue(result.plan().contains("最终动作：CHANGE_ADDRESS"));
     }
@@ -42,6 +44,8 @@ class ReviewerTest {
                 result("BLOCK_ACTION")), false);
 
         assertEquals("BLOCK_ACTION", result.selectedAction());
+        assertTrue(result.approvalRequired());
+        assertEquals("FUND_SAFETY", result.conflictType());
         assertTrue(result.rule().contains("资金安全"));
     }
 
@@ -52,6 +56,8 @@ class ReviewerTest {
                 result("TRANSFER_STOCK")), false);
 
         assertEquals("TRANSFER_STOCK", result.selectedAction());
+        assertTrue(result.approvalRequired());
+        assertEquals("STOCK_VS_REFUND", result.conflictType());
         assertTrue(result.rule().contains("调拨优先于退款"));
     }
 
@@ -62,6 +68,30 @@ class ReviewerTest {
                 result("RESEND")), false);
 
         assertEquals("RESEND", result.selectedAction());
+        assertEquals("RESEND_VS_CANCEL", result.conflictType());
+        assertTrue(result.approvalRequired());
+    }
+
+    @Test
+    void shouldRequireApprovalForSingleStockAction() {
+        ReviewResult result = reviewer.review(context("E1"),
+                List.of(result("TRANSFER_STOCK")), false);
+
+        assertEquals("TRANSFER_STOCK", result.selectedAction());
+        assertTrue(result.approvalRequired());
+        assertEquals(ReviewResult.CONFLICT_NONE, result.conflictType());
+    }
+
+    @Test
+    void shouldApplyFundSafetyRuleBeforeStockRefundRule() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(
+                result("TRANSFER_STOCK"),
+                result("REFUND_MONEY"),
+                result("BLOCK_ACTION")), false);
+
+        assertEquals("BLOCK_ACTION", result.selectedAction());
+        assertEquals("FUND_SAFETY", result.conflictType());
+        assertTrue(result.approvalRequired());
     }
 
     @Test

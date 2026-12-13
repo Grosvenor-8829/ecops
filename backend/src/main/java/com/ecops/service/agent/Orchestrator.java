@@ -1,5 +1,6 @@
 package com.ecops.service.agent;
 
+import com.ecops.entity.AgentApproval;
 import com.ecops.entity.AgentStep;
 import com.ecops.entity.AgentTask;
 import com.ecops.mapper.AgentStepMapper;
@@ -44,6 +45,7 @@ public class Orchestrator {
 
     private final Planner planner;
     private final Reviewer reviewer;
+    private final ApprovalService approvalService;
     private final AgentTaskMapper agentTaskMapper;
     private final AgentStepMapper agentStepMapper;
     private final ObjectMapper objectMapper;
@@ -53,12 +55,14 @@ public class Orchestrator {
 
     public Orchestrator(Planner planner,
                         Reviewer reviewer,
+                        ApprovalService approvalService,
                         AgentTaskMapper agentTaskMapper,
                         AgentStepMapper agentStepMapper,
                         ObjectMapper objectMapper,
                         AgentEventPublisher eventPublisher) {
         this.planner = planner;
         this.reviewer = reviewer;
+        this.approvalService = approvalService;
         this.agentTaskMapper = agentTaskMapper;
         this.agentStepMapper = agentStepMapper;
         this.objectMapper = objectMapper;
@@ -154,17 +158,35 @@ public class Orchestrator {
         eventPublisher.publishStep(taskId, reviewerStep.getId(),
                 "Reviewer", reviewerContent, reviewerStatus);
 
-        updateTask(taskId, review.status(), review.plan());
-        if (ReviewResult.STATUS_FAILED.equals(review.status())) {
-            eventPublisher.publishError(taskId, review.plan());
+        String finalStatus = review.status();
+        String finalPlan = review.plan();
+        AgentApproval approval = null;
+        if (ReviewResult.STATUS_SUCCESS.equals(review.status()) && review.approvalRequired()) {
+            try {
+                approval = approvalService.createPending(taskId, context.orderNo(),
+                        review.selectedAction(), review.selectedParams(),
+                        review.conflictType(), review.conflictReason());
+                finalStatus = AgentTask.STATUS_PENDING_MANUAL;
+                finalPlan = finalPlan + "\n审批：待人工审批 actionId=" + approval.getActionId();
+            } catch (Exception e) {
+                finalStatus = ReviewResult.STATUS_FAILED;
+                finalPlan = finalPlan + "\n创建审批记录失败: " + message(e);
+                log.error("创建审批记录失败, taskId={}", taskId, e);
+            }
+        }
+
+        updateTask(taskId, finalStatus, finalPlan);
+        if (ReviewResult.STATUS_FAILED.equals(finalStatus)) {
+            eventPublisher.publishError(taskId, finalPlan);
         } else {
-            String message = ReviewResult.STATUS_PENDING_MANUAL.equals(review.status())
-                    ? "任务完成，需人工介入" : "任务完成";
-            eventPublisher.publishDone(taskId, review.status(), message);
+            String message = AgentTask.STATUS_PENDING_MANUAL.equals(finalStatus)
+                    ? (approval == null ? "任务完成，需人工介入" : "任务完成，待人工审批")
+                    : "任务完成";
+            eventPublisher.publishDone(taskId, finalStatus, message);
         }
         log.info("协同任务完成, taskId={}, orderNo={}, status={}",
-                taskId, context.orderNo(), review.status());
-        return new OrchestrationResult(taskId, review.status(), review.plan(), executions);
+                taskId, context.orderNo(), finalStatus);
+        return new OrchestrationResult(taskId, finalStatus, finalPlan, executions);
     }
 
     private AgentTask createTask(AgentContext context) {

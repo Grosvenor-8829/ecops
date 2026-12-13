@@ -14,6 +14,10 @@ public class LogisticsTrack {
 
     /** 物流状态：运输中 */
     public static final String STATUS_IN_TRANSIT = "运输中";
+    /** 物流状态：已拦截（审批通过后写入） */
+    public static final String STATUS_INTERCEPTED = "已拦截";
+    /** 物流状态：已补发（审批通过后写入） */
+    public static final String STATUS_RESENT = "已补发";
 
     @TableId(type = IdType.AUTO)
     private Long id;
