@@ -55,7 +55,7 @@ async function submitOrder() {
         <p class="product-price">¥{{ product.price.toFixed(2) }}</p>
         <div class="quantity-row">
           <span class="quantity-label">购买数量</span>
-          <el-input-number v-model="quantity" :min="1" :max="99" />
+          <el-input-number v-model="quantity" :min="1" :max="99" size="large" />
         </div>
       </div>
     </el-card>
@@ -66,6 +66,7 @@ async function submitOrder() {
         <span class="settlement-amount">¥{{ totalAmount }}</span>
       </div>
       <el-button
+        class="settlement-submit"
         type="primary"
         size="large"
         :loading="submitting"
@@ -128,12 +129,18 @@ async function submitOrder() {
   font-size: 18px;
   font-weight: 600;
   color: #303133;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .product-sku {
   margin: 0;
   font-size: 12px;
   color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .product-price {
@@ -189,6 +196,12 @@ async function submitOrder() {
   color: #ff5000;
 }
 
+/* 触控目标不小于 44px */
+.settlement-submit {
+  min-width: 96px;
+  min-height: 44px;
+}
+
 /* H5：商品卡片垂直排列，底部结算栏 fixed 覆盖底部 Tab 栏 */
 @media (max-width: 767px) {
   .product-card :deep(.el-card__body) {
@@ -208,6 +221,25 @@ async function submitOrder() {
 
   .quantity-row {
     margin-top: 8px;
+  }
+
+  .quantity-row :deep(.el-input-number) {
+    width: 200px;
+  }
+
+  /* 数量加减按钮触控目标 44x44 */
+  .quantity-row :deep(.el-input-number__decrease),
+  .quantity-row :deep(.el-input-number__increase) {
+    top: 0;
+    bottom: 0;
+    width: 44px;
+    height: auto;
+  }
+
+  .quantity-row :deep(.el-input-number .el-input__wrapper) {
+    min-height: 44px;
+    padding-left: 44px;
+    padding-right: 44px;
   }
 
   .settlement-bar {

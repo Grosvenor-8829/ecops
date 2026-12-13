@@ -1,0 +1,5 @@
+/* 全站基础样式：消除移动端横向滚动条 */
+html,
+body {
+  overflow-x: hidden;
+}

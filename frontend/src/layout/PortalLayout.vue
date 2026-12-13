@@ -106,6 +106,7 @@ const route = useRoute()
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  overflow-x: hidden;
   background: #f5f5f5;
 }
 
@@ -268,7 +269,12 @@ const route = useRoute()
   }
 
   .logo {
+    max-width: 55vw;
+    padding: 12px 0; /* 保证 Logo 链接点击高度不小于 44px */
     font-size: 17px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .search-box {
@@ -277,6 +283,8 @@ const route = useRoute()
 
   .search-trigger {
     display: inline-flex;
+    width: 44px;
+    height: 44px;
     margin-left: auto;
   }
 

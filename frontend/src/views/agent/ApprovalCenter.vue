@@ -132,7 +132,7 @@ onMounted(loadApprovals)
     <el-table v-loading="loading" :data="approvals" stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="taskId" label="任务ID" width="100" />
-      <el-table-column label="订单号" min-width="190">
+      <el-table-column label="订单号" min-width="190" show-overflow-tooltip>
         <template #default="{ row }">{{ row.orderNo || '-' }}</template>
       </el-table-column>
       <el-table-column label="动作类型" width="150">

@@ -29,7 +29,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'AdminDashboard',
-        component: () => import('../views/admin/DashboardView.vue'),
+        component: () => import('../views/admin/Workbench.vue'),
         meta: { title: '工作台' },
       },
       {

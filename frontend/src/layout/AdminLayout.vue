@@ -53,6 +53,7 @@ const breadcrumbs = computed(() =>
 <style scoped>
 .admin-layout {
   min-height: 100vh;
+  overflow-x: hidden;
   background: #f0f2f5;
 }
 

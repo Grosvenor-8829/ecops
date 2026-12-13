@@ -324,6 +324,7 @@ onBeforeUnmount(() => {
   margin-left: auto;
   font-size: 12px;
   color: #909399;
+  white-space: nowrap;
 }
 
 .step-content {

@@ -238,9 +238,13 @@ onBeforeUnmount(() => {
 }
 
 .event-summary {
+  max-width: 55%;
   margin-left: auto;
   font-size: 13px;
   color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .event-payload {

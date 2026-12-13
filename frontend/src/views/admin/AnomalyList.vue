@@ -85,7 +85,7 @@ onMounted(loadAnomalies)
 
     <el-table v-loading="loading" :data="records" stripe style="width: 100%">
       <el-table-column prop="anomalyId" label="ID" width="80" />
-      <el-table-column prop="orderNo" label="订单号" min-width="210" />
+      <el-table-column prop="orderNo" label="订单号" min-width="210" show-overflow-tooltip />
       <el-table-column label="异常类型" width="160">
         <template #default="{ row }">
           {{ ANOMALY_TYPE_TEXT[row.anomalyType] ?? row.anomalyType }}
