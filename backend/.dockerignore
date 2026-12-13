@@ -1,0 +1,7 @@
+target
+.git
+.idea
+*.iml
+*.log
+# 本地私有配置含数据库密码/API Key，不进入镜像
+src/main/resources/application-local.yml
