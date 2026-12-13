@@ -4,6 +4,8 @@ import com.ecops.common.result.Result;
 import com.ecops.dto.AgentTaskRequest;
 import com.ecops.service.agent.AgentContext;
 import com.ecops.service.agent.AgentTaskService;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,9 +42,14 @@ public class AgentTaskController {
 
     /**
      * SSE 实时推送任务执行事件。
+     * <p>显式设置 {@code text/event-stream}：{@link ResponseBodyEmitter} 在终态任务中
+     * 于 controller 内同步完成，Spring 异步响应头可能缺失 Content-Type，
+     * 导致浏览器 {@code EventSource} 因 MIME 校验失败而无法连接。</p>
      */
     @GetMapping(value = "/{id}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public ResponseBodyEmitter stream(@PathVariable Long id) {
+    public ResponseBodyEmitter stream(@PathVariable Long id, HttpServletResponse response) {
+        response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-cache");
         return agentTaskService.stream(id);
     }
 }
