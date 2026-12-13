@@ -25,6 +25,8 @@ const breadcrumbs = computed(() =>
       >
         <el-menu-item index="/admin">工作台</el-menu-item>
         <el-menu-item index="/admin/anomalies">异常订单</el-menu-item>
+        <el-menu-item index="/admin/approvals">审批中心</el-menu-item>
+        <el-menu-item index="/admin/tasks/timeline">任务时间线</el-menu-item>
       </el-menu>
     </aside>
 

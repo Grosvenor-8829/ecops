@@ -38,6 +38,18 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/admin/AnomalyList.vue'),
         meta: { title: '异常订单' },
       },
+      {
+        path: 'approvals',
+        name: 'AdminApprovalCenter',
+        component: () => import('../views/agent/ApprovalCenter.vue'),
+        meta: { title: '审批中心' },
+      },
+      {
+        path: 'tasks/timeline',
+        name: 'AdminTaskTimeline',
+        component: () => import('../views/agent/TaskTimeline.vue'),
+        meta: { title: '任务时间线' },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/portal' },
