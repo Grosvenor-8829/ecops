@@ -103,6 +103,84 @@ class AnomalyDetectorTest {
         assertEquals(OrderAnomaly.TYPE_E4, captor.getValue().getAnomalyType());
     }
 
+    /**
+     * 去重：同一 order_no + anomaly_type 已存在未解决异常（0/1）时不再重复插入。
+     */
+    @Test
+    void shouldSkipInsertWhenUnresolvedAnomalyAlreadyExists() {
+        Order order = paidOrder();
+        when(paymentRecordMapper.selectCount(any())).thenReturn(1L);
+        when(stockFlowMapper.selectCount(any())).thenReturn(0L);
+        when(orderAnomalyMapper.selectCount(any())).thenReturn(1L);
+
+        int count = anomalyDetector.detect(order);
+
+        assertEquals(0, count);
+        verify(orderAnomalyMapper, never()).insert(any(OrderAnomaly.class));
+    }
+
+    /**
+     * 默认扫描范围 DEMO：只检测 EC-DEMO-* 演示订单，跳过 EC-SEED-* 批量订单。
+     */
+    @Test
+    void shouldScanOnlyDemoOrdersByDefault() {
+        Order demoOrder = blankAddressOrder("EC-DEMO-E4-001");
+        Order batchOrder = blankAddressOrder("EC-SEED-000101");
+        when(orderMapper.selectList(any())).thenReturn(java.util.List.of(demoOrder, batchOrder));
+        when(orderAnomalyMapper.selectCount(any())).thenReturn(0L);
+        when(orderAnomalyMapper.insert(any(OrderAnomaly.class))).thenReturn(1);
+
+        int count = anomalyDetector.detectAll();
+
+        assertEquals(1, count);
+        ArgumentCaptor<OrderAnomaly> captor = ArgumentCaptor.forClass(OrderAnomaly.class);
+        verify(orderAnomalyMapper).insert(captor.capture());
+        assertEquals("EC-DEMO-E4-001", captor.getValue().getOrderNo());
+    }
+
+    /**
+     * 显式配置 ALL 时才扫描全部订单（包含批量订单）。
+     */
+    @Test
+    void shouldScanAllOrdersWhenScopeIsAll() {
+        anomalyDetector.setScanScope(AnomalyDetector.SCAN_SCOPE_ALL);
+        Order demoOrder = blankAddressOrder("EC-DEMO-E4-001");
+        Order batchOrder = blankAddressOrder("EC-SEED-000101");
+        when(orderMapper.selectList(any())).thenReturn(java.util.List.of(demoOrder, batchOrder));
+        when(orderAnomalyMapper.selectCount(any())).thenReturn(0L);
+        when(orderAnomalyMapper.insert(any(OrderAnomaly.class))).thenReturn(1);
+
+        int count = anomalyDetector.detectAll();
+
+        assertEquals(2, count);
+        verify(orderAnomalyMapper, org.mockito.Mockito.times(2)).insert(any(OrderAnomaly.class));
+    }
+
+    /**
+     * 手动触发单笔订单检测：不受默认 DEMO 扫描范围限制。
+     */
+    @Test
+    void shouldManuallyDetectSingleOrderByOrderNo() {
+        Order batchOrder = blankAddressOrder("EC-SEED-000101");
+        when(orderMapper.selectOne(any())).thenReturn(batchOrder);
+        when(orderAnomalyMapper.selectCount(any())).thenReturn(0L);
+        when(orderAnomalyMapper.insert(any(OrderAnomaly.class))).thenReturn(1);
+
+        int count = anomalyDetector.detectByOrderNo("EC-SEED-000101");
+
+        assertEquals(1, count);
+        verify(orderAnomalyMapper).insert(any(OrderAnomaly.class));
+    }
+
+    private Order blankAddressOrder(String orderNo) {
+        Order order = new Order();
+        order.setOrderNo(orderNo);
+        order.setStatus(Order.STATUS_WAIT_PAY);
+        order.setReceiverAddress(" ");
+        order.setReceiverPhone("13800138000");
+        return order;
+    }
+
     private Order paidOrder() {
         Order order = new Order();
         order.setOrderNo("E1-TEST-001");

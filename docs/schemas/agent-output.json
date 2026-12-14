@@ -18,12 +18,18 @@
         "CHANGE_ADDRESS",
         "LOCK_STOCK",
         "TRANSFER_STOCK",
+        "REPLENISH_STOCK",
         "RESEND",
         "INTERCEPT",
         "REFUND_MONEY",
         "BLOCK_ACTION",
         "ISSUE_COUPON",
         "REPLY_USER",
+        "SUGGEST_LISTING",
+        "SUGGEST_PRICE",
+        "SUGGEST_COUPON",
+        "SUGGEST_CATEGORY",
+        "GENERATE_COPY",
         "MANUAL_CHECK"
       ]
     },

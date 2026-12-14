@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -40,7 +41,7 @@ public class Orchestrator {
      */
     private static final long AGENT_TIMEOUT_MS = 35_000L;
 
-    private static final int AGENT_POOL_SIZE = 5;
+    private static final int AGENT_POOL_SIZE = 6;
     private static final AtomicInteger THREAD_SEQ = new AtomicInteger();
 
     private final Planner planner;
@@ -161,7 +162,9 @@ public class Orchestrator {
         String finalStatus = review.status();
         String finalPlan = review.plan();
         AgentApproval approval = null;
-        if (ReviewResult.STATUS_SUCCESS.equals(review.status()) && review.approvalRequired()) {
+        if (ReviewResult.STATUS_SUCCESS.equals(review.status())
+                && review.approvalRequired()
+                && !context.isOperationDiagnosis()) {
             try {
                 approval = approvalService.createPending(taskId, context.orderNo(),
                         review.selectedAction(), review.selectedParams(),
@@ -216,8 +219,7 @@ public class Orchestrator {
             agentStepMapper.insert(step);
             eventPublisher.publishStep(taskId, step.getId(),
                     planned.name(), "开始执行", AgentStep.STATUS_RUNNING);
-            AgentContext agentContext = new AgentContext(taskId, step.getId(),
-                    context.orderNo(), context.anomalyType());
+            AgentContext agentContext = context.withStep(taskId, step.getId());
             invocations.add(new AgentInvocation(planned.name(), planned.agent(), step.getId(), agentContext));
         }
         return invocations;
@@ -305,13 +307,22 @@ public class Orchestrator {
     }
 
     private String contextJson(AgentContext context) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("orderNo", context.orderNo());
+        payload.put("anomalyType", context.anomalyType());
+        payload.put("taskType", context.taskType());
+        if (context.goal() != null) {
+            payload.put("goal", context.goal());
+        }
+        if (context.scope() != null) {
+            payload.put("scope", context.scope());
+        }
         try {
-            return objectMapper.writeValueAsString(Map.of(
-                    "orderNo", context.orderNo(),
-                    "anomalyType", context.anomalyType()));
+            return objectMapper.writeValueAsString(payload);
         } catch (JsonProcessingException e) {
             return "{\"orderNo\":\"" + context.orderNo()
-                    + "\",\"anomalyType\":\"" + context.anomalyType() + "\"}";
+                    + "\",\"anomalyType\":\"" + context.anomalyType()
+                    + "\",\"taskType\":\"" + context.taskType() + "\"}";
         }
     }
 

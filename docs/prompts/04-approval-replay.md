@@ -25,11 +25,12 @@
 ### 2. 审批与执行逻辑
 
 - `Reviewer`：接收 Agent 结果，纯 Java 判断；发生冲突按代码规则生成 `agent_approval` 待审批记录；多个规则命中按显式顺序。
+  - **人工审批口径**：`ISSUE_COUPON` 属于资金/补偿类写操作，进入人工审批；`REPLY_USER`、`GENERATE_COPY`、`SUGGEST_*` 不进入审批；`ProductOpsAgent` 建议优先级最低，不得覆盖资金安全、库存准确、履约时效、客户体验类结论，不生成待审批写操作。
 - `ApprovalService`：
   - 幂等：利用 `action_id` 唯一约束；并发重复审批捕获唯一键冲突，查询并返回首次结果，不得重复写库。
   - 事务与回滚：写操作同一事务；失败回滚并标记 FAILED，落 `run_snapshot_event` 记录失败原因。
   - 状态流转：`PENDING_APPROVAL → APPROVED/REJECTED → EXECUTING → SUCCESS/FAILED`；非法流转返回错误码 `ILLEGAL_STATE_TRANSITION` 和 HTTP 409，并记录事件。
-- 切片7扩展动作：`ISSUE_COUPON`、`TRANSFER_STOCK`、`REPLENISH_STOCK`、`CANCEL_ORDER`、`CHANGE_ADDRESS`、`REFUND_MONEY`；`BLOCK_ACTION` 只记录；ProductOps 的 `SUGGEST_*`/`GENERATE_COPY` 不进入审批执行。
+- 切片7扩展动作：`ISSUE_COUPON`（进入人工审批）、`TRANSFER_STOCK`、`REPLENISH_STOCK`、`CANCEL_ORDER`、`CHANGE_ADDRESS`、`REFUND_MONEY`；`BLOCK_ACTION` 只记录；`REPLY_USER`、`GENERATE_COPY`、`SUGGEST_*` 不进入审批，其中 ProductOps 的 `SUGGEST_*`/`GENERATE_COPY` 不进入审批执行。
 
 ### 3. 验收命令
 

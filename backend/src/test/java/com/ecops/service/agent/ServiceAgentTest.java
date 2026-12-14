@@ -1,9 +1,11 @@
 package com.ecops.service.agent;
 
+import com.ecops.entity.CouponTemplate;
 import com.ecops.entity.Order;
 import com.ecops.entity.OrderAnomaly;
 import com.ecops.infrastructure.llm.AgentJsonParser;
 import com.ecops.infrastructure.llm.DeepSeekClient;
+import com.ecops.mapper.CouponTemplateMapper;
 import com.ecops.mapper.OrderAnomalyMapper;
 import com.ecops.mapper.OrderMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,6 +41,7 @@ class ServiceAgentTest {
 
     private OrderMapper orderMapper;
     private OrderAnomalyMapper orderAnomalyMapper;
+    private CouponTemplateMapper couponTemplateMapper;
     private DeepSeekClient deepSeekClient;
     private ToolCallLogger toolCallLogger;
     private ServiceAgent agent;
@@ -47,10 +50,11 @@ class ServiceAgentTest {
     void setUp() {
         orderMapper = mock(OrderMapper.class);
         orderAnomalyMapper = mock(OrderAnomalyMapper.class);
+        couponTemplateMapper = mock(CouponTemplateMapper.class);
         deepSeekClient = mock(DeepSeekClient.class);
         toolCallLogger = mock(ToolCallLogger.class);
         AgentJsonParser parser = new AgentJsonParser(new ObjectMapper());
-        agent = new ServiceAgent(orderMapper, orderAnomalyMapper,
+        agent = new ServiceAgent(orderMapper, orderAnomalyMapper, couponTemplateMapper,
                 deepSeekClient, parser, new ObjectMapper(), toolCallLogger);
     }
 
@@ -59,6 +63,8 @@ class ServiceAgentTest {
         when(orderMapper.selectOne(any())).thenReturn(order(100L, "EC006", 20));
         when(orderAnomalyMapper.selectList(any())).thenReturn(List.of(
                 ticket(1L, "EC006", "E1", 0)));
+        when(couponTemplateMapper.selectList(any())).thenReturn(List.of(
+                couponTemplate(1L, "满100减10", new BigDecimal("10.00"), new BigDecimal("100.00"), 1)));
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
                 "{\"action\":\"ISSUE_COUPON\",\"params\":{\"amount\":10},\"reason\":\"E1 补偿\"}");
 
@@ -73,9 +79,11 @@ class ServiceAgentTest {
         verify(deepSeekClient).chat(contains("客服执行 Agent"), userPromptCaptor.capture());
         assertTrue(userPromptCaptor.getValue().contains("发放 10 元优惠券"));
         assertTrue(userPromptCaptor.getValue().contains("未处理"));
+        assertTrue(userPromptCaptor.getValue().contains("满100减10"));
         verify(toolCallLogger).record(eq(10L), eq("查订单状态"), any(), any());
         verify(toolCallLogger).record(eq(10L), eq("查异常工单"), any(), any());
         verify(toolCallLogger).record(eq(10L), eq("查补偿规则"), any(), any());
+        verify(toolCallLogger).record(eq(10L), eq("查优惠券模板"), any(), any());
     }
 
     @Test
@@ -112,6 +120,19 @@ class ServiceAgentTest {
         order.setTotalAmount(new BigDecimal("99.00"));
         order.setPaidAt(LocalDateTime.of(2026, 12, 1, 10, 0));
         return order;
+    }
+
+    private CouponTemplate couponTemplate(Long id, String name, BigDecimal amount,
+                                          BigDecimal threshold, int status) {
+        CouponTemplate template = new CouponTemplate();
+        template.setId(id);
+        template.setName(name);
+        template.setAmount(amount);
+        template.setThreshold(threshold);
+        template.setTotalQty(100);
+        template.setIssuedQty(0);
+        template.setStatus(status);
+        return template;
     }
 
     private OrderAnomaly ticket(Long id, String orderNo, String anomalyType, int status) {

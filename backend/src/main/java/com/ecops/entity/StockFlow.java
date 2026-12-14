@@ -18,6 +18,10 @@ public class StockFlow {
     public static final String BIZ_DEDUCT = "DEDUCT";
     /** 业务类型：支付失败/超时释放预占 */
     public static final String BIZ_RELEASE = "RELEASE";
+    /** 业务类型：后台人工调整库存 */
+    public static final String BIZ_ADJUST = "ADJUST";
+    /** 业务类型：单仓调拨/补入调整 */
+    public static final String BIZ_TRANSFER_ADJUST = "TRANSFER_ADJUST";
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -28,7 +32,7 @@ public class StockFlow {
     /** 订单号 */
     private String orderNo;
 
-    /** 业务类型：LOCK / DEDUCT / RELEASE */
+    /** 业务类型：LOCK / DEDUCT / RELEASE / ADJUST / TRANSFER_ADJUST */
     private String bizType;
 
     /** 本次变更数量（正数，方向由 bizType 表示） */

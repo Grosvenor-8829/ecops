@@ -1,10 +1,12 @@
 package com.ecops.service.agent;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.ecops.entity.CouponTemplate;
 import com.ecops.entity.Order;
 import com.ecops.entity.OrderAnomaly;
 import com.ecops.infrastructure.llm.AgentJsonParser;
 import com.ecops.infrastructure.llm.DeepSeekClient;
+import com.ecops.mapper.CouponTemplateMapper;
 import com.ecops.mapper.OrderAnomalyMapper;
 import com.ecops.mapper.OrderMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,7 +21,7 @@ import java.util.Map;
 
 /**
  * 客服执行 Agent。
- * <p>工具：查工单（复用 {@code order_anomaly} 记录）、查补偿规则（本地规则表）。</p>
+ * <p>工具：查工单（复用 {@code order_anomaly} 记录）、查补偿规则（本地规则表）、查优惠券模板。</p>
  * <p>允许动作：ISSUE_COUPON、REPLY_USER。</p>
  */
 @Service
@@ -66,6 +68,7 @@ public class ServiceAgent implements BaseAgent {
 
     private final OrderMapper orderMapper;
     private final OrderAnomalyMapper orderAnomalyMapper;
+    private final CouponTemplateMapper couponTemplateMapper;
     private final DeepSeekClient deepSeekClient;
     private final AgentJsonParser jsonParser;
     private final ObjectMapper objectMapper;
@@ -73,12 +76,14 @@ public class ServiceAgent implements BaseAgent {
 
     public ServiceAgent(OrderMapper orderMapper,
                         OrderAnomalyMapper orderAnomalyMapper,
+                        CouponTemplateMapper couponTemplateMapper,
                         DeepSeekClient deepSeekClient,
                         AgentJsonParser jsonParser,
                         ObjectMapper objectMapper,
                         ToolCallLogger toolCallLogger) {
         this.orderMapper = orderMapper;
         this.orderAnomalyMapper = orderAnomalyMapper;
+        this.couponTemplateMapper = couponTemplateMapper;
         this.deepSeekClient = deepSeekClient;
         this.jsonParser = jsonParser;
         this.objectMapper = objectMapper;
@@ -96,6 +101,7 @@ public class ServiceAgent implements BaseAgent {
                 context.anomalyType(), "无匹配补偿规则");
         toolCallLogger.record(context.stepId(), "查补偿规则",
                 Map.of("anomalyType", context.anomalyType()), compensationRule);
+        List<CouponTemplate> couponTemplates = queryCouponTemplates(context);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("orderNo", order.getOrderNo());
@@ -106,6 +112,7 @@ public class ServiceAgent implements BaseAgent {
         data.put("paidAt", AgentSupport.dateTimeText(order.getPaidAt()));
         data.put("tickets", toTicketData(tickets));
         data.put("compensationRule", compensationRule);
+        data.put("couponTemplates", toCouponTemplateData(couponTemplates));
 
         String systemPrompt = AgentSupport.systemPrompt(
                 "你是 ECops 的客服执行 Agent，负责查询异常工单与补偿规则，并给出客服处理建议。",
@@ -141,6 +148,31 @@ public class ServiceAgent implements BaseAgent {
         List<OrderAnomaly> result = tickets == null ? List.of() : tickets;
         toolCallLogger.record(context.stepId(), "查异常工单",
                 Map.of("orderNo", orderNo), result);
+        return result;
+    }
+
+    private List<CouponTemplate> queryCouponTemplates(AgentContext context) {
+        List<CouponTemplate> templates = couponTemplateMapper.selectList(new LambdaQueryWrapper<CouponTemplate>()
+                .eq(CouponTemplate::getIsDeleted, 0)
+                .eq(CouponTemplate::getStatus, CouponTemplate.STATUS_ENABLED));
+        List<CouponTemplate> result = templates == null ? List.of() : templates;
+        toolCallLogger.record(context.stepId(), "查优惠券模板", Map.of(), result);
+        return result;
+    }
+
+    private List<Map<String, Object>> toCouponTemplateData(List<CouponTemplate> templates) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (CouponTemplate template : templates) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("templateId", template.getId());
+            item.put("name", template.getName());
+            item.put("amount", template.getAmount());
+            item.put("threshold", template.getThreshold());
+            item.put("totalQty", template.getTotalQty());
+            item.put("issuedQty", template.getIssuedQty());
+            item.put("status", template.getStatus());
+            result.add(item);
+        }
         return result;
     }
 

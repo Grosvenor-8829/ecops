@@ -135,6 +135,76 @@ class ReviewerTest {
         assertTrue(result.plan().contains("Planner 未识别异常类型"));
     }
 
+    @Test
+    void shouldRequireApprovalForIssueCoupon() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(result("ISSUE_COUPON")), false);
+
+        assertEquals("ISSUE_COUPON", result.selectedAction());
+        assertTrue(result.approvalRequired());
+    }
+
+    @Test
+    void shouldRequireApprovalForReplenishStock() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(result("REPLENISH_STOCK")), false);
+
+        assertEquals("REPLENISH_STOCK", result.selectedAction());
+        assertTrue(result.approvalRequired());
+    }
+
+    @Test
+    void shouldNotRequireApprovalForReplyUser() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(result("REPLY_USER")), false);
+
+        assertEquals("REPLY_USER", result.selectedAction());
+        assertFalse(result.approvalRequired());
+    }
+
+    @Test
+    void shouldSelectIssueCouponOverReplyUserWithoutCouponFallbackConflict() {
+        ReviewResult result = reviewer.review(context("E1"),
+                List.of(result("ISSUE_COUPON"), result("REPLY_USER")), false);
+
+        assertEquals("ISSUE_COUPON", result.selectedAction());
+        assertTrue(result.approvalRequired());
+        assertEquals(ReviewResult.CONFLICT_NONE, result.conflictType());
+    }
+
+    @Test
+    void shouldNotLetProductOpsSuggestionsOverrideApprovalActions() {
+        ReviewResult result = reviewer.review(context("E1"), List.of(
+                result("SUGGEST_PRICE"),
+                result("GENERATE_COPY"),
+                result("REFUND_MONEY")), false);
+
+        assertEquals("REFUND_MONEY", result.selectedAction());
+        assertTrue(result.approvalRequired());
+    }
+
+    @Test
+    void shouldSelectProductOpsSuggestionForOperationDiagnosisWithoutApproval() {
+        ReviewResult result = reviewer.review(
+                AgentContext.operationDiagnosis("提升数码品类销量", "数码影音"),
+                List.of(result("SUGGEST_PRICE"), result("ISSUE_COUPON"), result("CANCEL_ORDER")),
+                false);
+
+        assertEquals("SUCCESS", result.status());
+        assertEquals("SUGGEST_PRICE", result.selectedAction());
+        assertFalse(result.approvalRequired());
+        assertTrue(result.plan().contains("运营诊断：提升数码品类销量"));
+        assertTrue(result.plan().contains("审批：无需审批"));
+    }
+
+    @Test
+    void shouldReturnPendingManualForOperationDiagnosisWithoutProductOpsSuggestion() {
+        ReviewResult result = reviewer.review(
+                AgentContext.operationDiagnosis("提升销量", "全店"),
+                List.of(result("ISSUE_COUPON"), result("CANCEL_ORDER")),
+                false);
+
+        assertEquals("PENDING_MANUAL", result.status());
+        assertFalse(result.approvalRequired());
+    }
+
     private AgentContext context(String anomalyType) {
         return new AgentContext("EC-REVIEW-001", anomalyType);
     }

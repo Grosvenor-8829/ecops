@@ -1,7 +1,7 @@
 -- =====================================================================
 -- ECops 切片1：地基与骨架
 -- V1__init_schema.sql
--- 内容：RBAC 基础表（sys_user / sys_role / sys_menu）与 Agent 定义表（agent_def）
+-- 内容：RBAC 基础表（sys_user / sys_role / sys_menu / sys_role_menu）与 Agent 定义表（agent_def）
 -- 约定：主键 id bigint auto_increment；逻辑外键不建物理外键；
 --       金额 decimal(12,2)；时间 datetime；布尔 tinyint(1) 且 is_ 前缀；
 --       公共审计字段 created_at / updated_at / created_by / updated_by / is_deleted。
@@ -38,7 +38,7 @@ CREATE TABLE sys_user
 CREATE TABLE sys_role
 (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
-    role_code   VARCHAR(50)  NOT NULL COMMENT '角色编码，如 ADMIN / OPERATOR / CUSTOMER',
+    role_code   VARCHAR(50)  NOT NULL COMMENT '角色编码，如 ADMIN / OPERATOR / USER',
     role_name   VARCHAR(50)  NOT NULL COMMENT '角色名称',
     description VARCHAR(200) DEFAULT NULL COMMENT '角色描述',
     is_enabled  TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '是否启用：1是 0否',
@@ -81,13 +81,28 @@ CREATE TABLE sys_menu
   COLLATE = utf8mb4_general_ci COMMENT ='系统菜单/权限表';
 
 -- ---------------------------------------------------------------------
--- Agent 定义表（固定 5 个执行 Agent + 2 个编排角色）
+-- 角色菜单关联表（RBAC 角色授权）
+-- ---------------------------------------------------------------------
+CREATE TABLE sys_role_menu
+(
+    id         BIGINT   NOT NULL AUTO_INCREMENT COMMENT '主键',
+    role_id    BIGINT   NOT NULL COMMENT '角色ID（逻辑外键 -> sys_role.id）',
+    menu_id    BIGINT   NOT NULL COMMENT '菜单ID（逻辑外键 -> sys_menu.id）',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_sys_role_menu_role_menu (role_id, menu_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='角色菜单关联表';
+
+-- ---------------------------------------------------------------------
+-- Agent 定义表（固定 6 个执行 Agent + 2 个编排角色）
 -- 本表仅存储角色注册信息，不参与异常判定与仲裁决策。
 -- ---------------------------------------------------------------------
 CREATE TABLE agent_def
 (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
-    agent_code  VARCHAR(50)  NOT NULL COMMENT 'Agent 编码：ORDER/INVENTORY/LOGISTICS/PAYMENT_RISK/CUSTOMER_SERVICE/PLANNER/REVIEWER',
+    agent_code  VARCHAR(50)  NOT NULL COMMENT 'Agent 编码：ORDER/INVENTORY/LOGISTICS/RISK/SERVICE/PRODUCT_OPS/PLANNER/REVIEWER',
     agent_name  VARCHAR(50)  NOT NULL COMMENT 'Agent 名称',
     agent_type  VARCHAR(20)  NOT NULL COMMENT '类型：EXECUTOR 执行 Agent / ORCHESTRATOR 编排角色',
     description VARCHAR(500) DEFAULT NULL COMMENT '职责说明',

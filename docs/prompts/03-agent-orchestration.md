@@ -48,6 +48,11 @@ LLM 返回纯文本，内部包含：
 - `ServiceAgent`：查异常/补偿规则/优惠券模板；动作 `ISSUE_COUPON`、`REPLY_USER`。
 - `ProductOpsAgent`：查 SPU/SKU/分类/销量/库存/优惠券模板；动作 `SUGGEST_LISTING`、`SUGGEST_PRICE`、`REPLENISH_STOCK`、`SUGGEST_COUPON`、`SUGGEST_CATEGORY`、`GENERATE_COPY`；只输出建议/草稿，不写库。
 
+**审批范围口径**：
+- `ISSUE_COUPON` 属于资金/补偿类写操作，**进入人工审批**；
+- `REPLY_USER`、`GENERATE_COPY`、`SUGGEST_*` **不进入审批**；
+- `ProductOpsAgent` 的建议优先级最低，不得覆盖资金安全、库存准确、履约时效、客户体验类结论，不生成待审批写操作。
+
 ### 4. 编排组件（DAG）
 
 - `Planner`：根据 `anomaly_type` 选模板；无法识别返回全量 6 个并标记人工。
@@ -57,7 +62,7 @@ LLM 返回纯文本，内部包含：
   - T4 全量会诊：6 个执行 Agent
   - T5 运营诊断（非异常）：ProductOps、Inventory、Order、Service；接口在切片7实现。
 - `Orchestrator`：`CompletableFuture.allOf()` 并行；单 Agent 失败/超时生成 `DEGRADED`，不阻断。
-- `Reviewer`：按规则仲裁；优先级：资金安全 > 库存准确 > 履约时效 > 客户体验 > 运营建议。ProductOps 建议不得覆盖前序结论；规则无法解决输出 `PENDING_MANUAL`。
+- `Reviewer`：按规则仲裁；优先级：资金安全 > 库存准确 > 履约时效 > 客户体验 > 运营建议。ProductOps 建议优先级最低，不得覆盖前四类结论，不生成待审批写操作。`ISSUE_COUPON` 进入人工审批；`REPLY_USER`、`GENERATE_COPY`、`SUGGEST_*` 不进入审批；规则无法解决输出 `PENDING_MANUAL`。
 
 ### 5. SSE 格式
 

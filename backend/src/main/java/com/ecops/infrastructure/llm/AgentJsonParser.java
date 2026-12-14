@@ -24,14 +24,16 @@ public class AgentJsonParser {
     private static final Logger log = LoggerFactory.getLogger(AgentJsonParser.class);
 
     /**
-     * 允许的动作全集：5 个执行 Agent 的动作 + 解析失败兜底动作。
+     * 允许的动作全集：6 个执行 Agent 的动作 + 解析失败兜底动作。
      */
     public static final List<String> ALLOWED_ACTIONS = List.of(
             "CANCEL_ORDER", "CHANGE_ADDRESS",
-            "LOCK_STOCK", "TRANSFER_STOCK",
+            "LOCK_STOCK", "TRANSFER_STOCK", "REPLENISH_STOCK",
             "RESEND", "INTERCEPT",
             "REFUND_MONEY", "BLOCK_ACTION",
             "ISSUE_COUPON", "REPLY_USER",
+            "SUGGEST_LISTING", "SUGGEST_PRICE", "SUGGEST_COUPON",
+            "SUGGEST_CATEGORY", "GENERATE_COPY",
             "MANUAL_CHECK");
 
     private static final Set<String> ALLOWED_ACTION_SET = Set.copyOf(ALLOWED_ACTIONS);

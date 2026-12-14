@@ -2,7 +2,7 @@ package com.ecops.service.agent;
 
 /**
  * 执行 Agent 统一接口。
- * <p>固定 5 个执行 Agent：OrderAgent、InventoryAgent、LogisticsAgent、RiskAgent、ServiceAgent。</p>
+ * <p>固定 6 个执行 Agent：OrderAgent、InventoryAgent、LogisticsAgent、RiskAgent、ServiceAgent、ProductOpsAgent。</p>
  */
 public interface BaseAgent {
 

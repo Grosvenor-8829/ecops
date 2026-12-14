@@ -61,6 +61,27 @@ final class AgentSupport {
     }
 
     /**
+     * 拼装 T5 运营诊断的 User Prompt：运营目标 + 范围 + 业务数据 JSON。
+     */
+    static String diagnosisUserPrompt(String goal,
+                                      String scope,
+                                      String instruction,
+                                      Object data,
+                                      ObjectMapper objectMapper) {
+        try {
+            String json = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(data);
+            return "运营诊断任务"
+                    + "\n运营目标：" + (goal == null || goal.isBlank() ? "未指定" : goal)
+                    + "\n诊断范围：" + (scope == null || scope.isBlank() ? "全店" : scope)
+                    + "\n处理要求：" + instruction
+                    + "\n业务数据（JSON）：\n" + json
+                    + "\n请严格按系统提示的 JSON 格式输出。";
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("构建 Agent Prompt 失败", e);
+        }
+    }
+
+    /**
      * 将 LLM 解析结果转换为 AgentResult，并执行本 Agent 的动作白名单校验。
      */
     static AgentResult toResult(AgentJsonParseResult parseResult,

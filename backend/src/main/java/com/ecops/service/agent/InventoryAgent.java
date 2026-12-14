@@ -25,14 +25,15 @@ import java.util.Map;
 /**
  * 库存执行 Agent。
  * <p>工具：查可用库存、查库存流水。</p>
- * <p>允许动作：LOCK_STOCK、TRANSFER_STOCK。</p>
+ * <p>允许动作：LOCK_STOCK、TRANSFER_STOCK、REPLENISH_STOCK（建议）。</p>
  */
 @Service
 public class InventoryAgent implements BaseAgent {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryAgent.class);
 
-    private static final List<String> ALLOWED_ACTIONS = List.of("LOCK_STOCK", "TRANSFER_STOCK");
+    private static final List<String> ALLOWED_ACTIONS =
+            List.of("LOCK_STOCK", "TRANSFER_STOCK", "REPLENISH_STOCK");
 
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;

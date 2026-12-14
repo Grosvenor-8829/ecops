@@ -82,6 +82,19 @@ class InventoryAgentTest {
     }
 
     @Test
+    void shouldAllowReplenishStockSuggestionAction() {
+        stubOrderData();
+        when(deepSeekClient.chat(anyString(), anyString())).thenReturn(
+                "{\"action\":\"REPLENISH_STOCK\",\"params\":{\"skuId\":1001,\"qty\":10},\"reason\":\"库存偏低建议补货\"}");
+
+        AgentResult result = agent.execute(new AgentContext("EC002", "E1"));
+
+        assertEquals("REPLENISH_STOCK", result.action());
+        assertEquals(EXPECTED_CONFIDENCE, result.confidence(), 0.0001);
+        assertFalse(result.degraded());
+    }
+
+    @Test
     void shouldReturnFallbackWhenLlmOutputIsMalformed() {
         stubOrderData();
         when(deepSeekClient.chat(anyString(), anyString())).thenReturn("格式错误");

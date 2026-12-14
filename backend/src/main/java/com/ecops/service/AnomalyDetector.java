@@ -15,22 +15,36 @@ import com.ecops.mapper.RefundRecordMapper;
 import com.ecops.mapper.StockFlowMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
  * 异常订单检测器（纯 Java 规则，不调用 LLM）。
  * <p>对每笔订单依次判定 E1~E5，命中即持久化到 {@code order_anomaly}；
- * 同订单同类型异常已存在时不重复写入。单笔订单判定失败会被捕获，不中断整体扫描。</p>
+ * 同一 {@code order_no + anomaly_type} 在未解决状态（0未处理/1处理中）只允许存在一条，
+ * 避免重复扫描产生重复数据。单笔订单判定失败会被捕获，不中断整体扫描。</p>
+ * <p>扫描范围由 {@code ecops.anomaly.scan-scope} 控制：
+ * 默认 {@code DEMO} 只扫描固定演示订单（order_no 以 {@code EC-DEMO-} 开头），
+ * 不自动扫描 V2.3 批量种子订单；配置为 {@code ALL} 时才全量扫描。
+ * 单笔订单可通过 {@link #detect(Order)} 或 {@link #detectByOrderNo(String)} 手动触发。</p>
  */
 @Service
 public class AnomalyDetector {
 
     private static final Logger log = LoggerFactory.getLogger(AnomalyDetector.class);
+
+    /** 扫描范围：仅固定演示订单（默认） */
+    public static final String SCAN_SCOPE_DEMO = "DEMO";
+    /** 扫描范围：全量订单（需显式配置） */
+    public static final String SCAN_SCOPE_ALL = "ALL";
+    /** 固定演示订单号前缀（V2.1 种子约定） */
+    private static final String DEMO_ORDER_PREFIX = "EC-DEMO-";
 
     /** 手机号规则，与 docs/rules/anomaly-rules.md 一致 */
     private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
@@ -38,6 +52,10 @@ public class AnomalyDetector {
     private static final long E2_TIMEOUT_HOURS = 48;
     private static final long E3_STAGNANT_HOURS = 72;
     private static final long E5_DELAY_MINUTES = 10;
+
+    /** 默认仅扫描演示订单，避免批量种子订单放置超过 48h 后误报 E2 */
+    @Value("${ecops.anomaly.scan-scope:DEMO}")
+    private String scanScope = SCAN_SCOPE_DEMO;
 
     private final OrderMapper orderMapper;
     private final PaymentRecordMapper paymentRecordMapper;
@@ -61,25 +79,79 @@ public class AnomalyDetector {
     }
 
     /**
-     * 扫描全部未删除订单并检测异常。
+     * 按扫描范围检测异常订单。
+     * <p>默认（DEMO）只扫描固定演示订单（{@code EC-DEMO-*}），不扫描 V2.3 批量订单；
+     * 配置为 ALL 时扫描全部未删除订单。批量订单或任意订单可手动调用
+     * {@link #detect(Order)} / {@link #detectByOrderNo(String)} 触发。</p>
      *
      * @return 本次新写入的异常记录数
      */
     public int detectAll() {
-        List<Order> orders = orderMapper.selectList(new LambdaQueryWrapper<Order>()
-                .eq(Order::getIsDeleted, 0));
+        boolean scanAll = isScanAll();
+        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>()
+                .eq(Order::getIsDeleted, 0);
+        if (!scanAll) {
+            wrapper.likeRight(Order::getOrderNo, DEMO_ORDER_PREFIX);
+        }
+        List<Order> orders = orderMapper.selectList(wrapper);
         if (orders == null || orders.isEmpty()) {
             return 0;
         }
         int total = 0;
         for (Order order : orders) {
+            if (!scanAll && !isDemoOrder(order)) {
+                continue;
+            }
             try {
                 total += detect(order);
             } catch (Exception e) {
                 log.error("订单异常检测失败, orderNo={}", order.getOrderNo(), e);
             }
         }
+        log.info("异常检测完成, scope={}, scannedOrders={}, newAnomalies={}",
+                scanAll ? SCAN_SCOPE_ALL : SCAN_SCOPE_DEMO, orders.size(), total);
         return total;
+    }
+
+    /**
+     * 手动触发：按订单号检测单笔订单（不受全量扫描范围限制）。
+     *
+     * @return 本次新写入的异常记录数
+     */
+    public int detectByOrderNo(String orderNo) {
+        if (orderNo == null || orderNo.isBlank()) {
+            return 0;
+        }
+        Order order = orderMapper.selectOne(new LambdaQueryWrapper<Order>()
+                .eq(Order::getOrderNo, orderNo.trim())
+                .eq(Order::getIsDeleted, 0));
+        if (order == null) {
+            return 0;
+        }
+        return detect(order);
+    }
+
+    /**
+     * 测试用：设置扫描范围。
+     */
+    void setScanScope(String scanScope) {
+        this.scanScope = scanScope;
+    }
+
+    private boolean isScanAll() {
+        String scope = scanScope == null ? SCAN_SCOPE_DEMO : scanScope.trim().toUpperCase(Locale.ROOT);
+        if (SCAN_SCOPE_ALL.equals(scope)) {
+            return true;
+        }
+        if (!SCAN_SCOPE_DEMO.equals(scope)) {
+            log.warn("未知异常扫描范围 '{}'，按 DEMO（仅演示订单）处理", scanScope);
+        }
+        return false;
+    }
+
+    private boolean isDemoOrder(Order order) {
+        return order != null && order.getOrderNo() != null
+                && order.getOrderNo().startsWith(DEMO_ORDER_PREFIX);
     }
 
     /**
@@ -194,14 +266,17 @@ public class AnomalyDetector {
     }
 
     /**
-     * 持久化异常记录；同订单同类型已存在时跳过，避免重复扫描产生重复数据。
+     * 持久化异常记录：同一 order_no + anomaly_type 在未解决状态（0未处理/1处理中）
+     * 只允许存在一条；已解决（2）后再次命中可重新生成新记录。
      */
     private int saveIfAbsent(String orderNo, String anomalyType) {
-        Long exists = orderAnomalyMapper.selectCount(new LambdaQueryWrapper<OrderAnomaly>()
+        Long unresolved = orderAnomalyMapper.selectCount(new LambdaQueryWrapper<OrderAnomaly>()
                 .eq(OrderAnomaly::getOrderNo, orderNo)
                 .eq(OrderAnomaly::getAnomalyType, anomalyType)
+                .in(OrderAnomaly::getStatus,
+                        OrderAnomaly.STATUS_UNHANDLED, OrderAnomaly.STATUS_HANDLING)
                 .eq(OrderAnomaly::getIsDeleted, 0));
-        if (exists != null && exists > 0) {
+        if (unresolved != null && unresolved > 0) {
             return 0;
         }
         OrderAnomaly anomaly = new OrderAnomaly();
