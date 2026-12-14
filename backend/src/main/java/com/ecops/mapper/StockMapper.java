@@ -1,8 +1,11 @@
 package com.ecops.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ecops.dto.StockVO;
 import com.ecops.entity.Stock;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
@@ -63,4 +66,49 @@ public interface StockMapper extends BaseMapper<Stock> {
     int releaseStock(@Param("id") Long id,
                      @Param("quantity") Integer quantity,
                      @Param("version") Integer version);
+
+    /**
+     * 后台人工调整库存：可用库存加减，乐观锁校验版本，调整后库存不得为负。
+     */
+    @Update("""
+            UPDATE stock
+               SET available_qty = available_qty + #{delta},
+                   version = version + 1,
+                   updated_at = NOW()
+             WHERE id = #{id}
+               AND version = #{version}
+               AND is_deleted = 0
+               AND available_qty + #{delta} >= 0
+            """)
+    int adjustStock(@Param("id") Long id,
+                    @Param("delta") Integer delta,
+                    @Param("version") Integer version);
+
+    /**
+     * 分页查询库存列表（关联未删除 SKU 与 SPU），支持 SKU 与低库存筛选。
+     */
+    @Select("""
+            <script>
+            SELECT s.id, s.sku_id, k.spu_id, p.spu_name, k.sku_code, k.sku_name, k.spec_name,
+                   s.available_qty, s.locked_qty, s.version, s.updated_at
+              FROM stock s
+              JOIN sku k ON k.id = s.sku_id AND k.is_deleted = 0
+              LEFT JOIN spu p ON p.id = k.spu_id
+             WHERE s.is_deleted = 0
+               <if test="skuId != null">
+                 AND s.sku_id = #{skuId}
+               </if>
+               <if test="lowStock != null and lowStock">
+                 AND s.available_qty &lt;= #{threshold}
+               </if>
+               <if test="lowStock != null and !lowStock">
+                 AND s.available_qty &gt; #{threshold}
+               </if>
+             ORDER BY s.available_qty ASC, s.sku_id ASC
+            </script>
+            """)
+    Page<StockVO> selectStockPage(Page<StockVO> page,
+                                  @Param("skuId") Long skuId,
+                                  @Param("lowStock") Boolean lowStock,
+                                  @Param("threshold") Integer threshold);
 }
