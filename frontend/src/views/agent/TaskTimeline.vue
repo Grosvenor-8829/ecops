@@ -59,7 +59,7 @@ const CONNECTION_TYPE: Record<ConnectionState, TagType> = {
 type ViewMode = 'live' | 'replay'
 
 const route = useRoute()
-const mode = ref<ViewMode>('live')
+const mode = ref<ViewMode>(route.path === '/admin/replay' ? 'replay' : 'live')
 const taskId = ref<number | undefined>()
 const state = ref<ConnectionState>('idle')
 const steps = ref<TimelineStep[]>([])
@@ -192,6 +192,13 @@ watch(mode, (value) => {
     disconnect()
   }
 })
+
+watch(
+  () => route.path,
+  (path) => {
+    mode.value = path === '/admin/replay' ? 'replay' : 'live'
+  },
+)
 
 onMounted(() => {
   const fromQuery = Number(route.query.taskId)

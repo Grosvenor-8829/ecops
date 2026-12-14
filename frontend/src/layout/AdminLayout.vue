@@ -24,9 +24,13 @@ const breadcrumbs = computed(() =>
         active-text-color="#409eff"
       >
         <el-menu-item index="/admin">工作台</el-menu-item>
+        <el-menu-item index="/admin/products">商品管理</el-menu-item>
+        <el-menu-item index="/admin/categories">分类管理</el-menu-item>
+        <el-menu-item index="/admin/stocks">库存管理</el-menu-item>
         <el-menu-item index="/admin/anomalies">异常订单</el-menu-item>
+        <el-menu-item index="/admin/tasks/timeline">Agent 任务</el-menu-item>
         <el-menu-item index="/admin/approvals">审批中心</el-menu-item>
-        <el-menu-item index="/admin/tasks/timeline">任务时间线</el-menu-item>
+        <el-menu-item index="/admin/replay">回放</el-menu-item>
       </el-menu>
     </aside>
 

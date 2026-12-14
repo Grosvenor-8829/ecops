@@ -1,53 +1,33 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import * as echarts from 'echarts'
+import { ElMessage } from 'element-plus'
+import { getDashboardStats } from '../../api/dashboard'
+import type {
+  DashboardStatsVO,
+  OrderStatusDistributionVO,
+  SalesTrendVO,
+} from '../../api/dashboard'
+import type { StockVO } from '../../api/stock'
 
-// TODO: 替换为真实 API
-const salesTrendData = {
-  dates: ['12-08', '12-09', '12-10', '12-11', '12-12', '12-13', '12-14'],
-  amounts: [12800, 15600, 14200, 18900, 23600, 20400, 25700],
-}
-
-// TODO: 替换为真实 API
-const orderStatusData = [
-  { name: '待支付', value: 12 },
-  { name: '已支付待发货', value: 28 },
-  { name: '已发货', value: 45 },
-  { name: '已完成', value: 120 },
-  { name: '已取消', value: 8 },
-  { name: '异常', value: 6 },
-]
-
-// TODO: 替换为真实 API
-const stockWarningData = {
-  names: [
-    'SKU1001 演示商品',
-    'SKU1002 无线蓝牙耳机',
-    'SKU1003 机械键盘',
-    'SKU1004 显示器支架',
-    'SKU1005 便携充电宝',
-    'SKU1006 USB-C 扩展坞',
-    'SKU1007 智能手环',
-    'SKU1008 桌面台灯',
-    'SKU1009 降噪耳机',
-    'SKU1010 蓝牙音箱',
-  ],
-  quantities: [3, 5, 6, 8, 9, 11, 12, 14, 15, 17],
-}
-
-// TODO: 替换为真实 API
-const agentCompletionRate = 86.5
+const loading = ref(false)
+const stats = ref<DashboardStatsVO | null>(null)
 
 const salesChartRef = ref<HTMLDivElement | null>(null)
 const statusChartRef = ref<HTMLDivElement | null>(null)
 const stockChartRef = ref<HTMLDivElement | null>(null)
 const gaugeChartRef = ref<HTMLDivElement | null>(null)
 
+let salesChart: echarts.ECharts | null = null
+let statusChart: echarts.ECharts | null = null
+let stockChart: echarts.ECharts | null = null
+let gaugeChart: echarts.ECharts | null = null
 const instances: echarts.ECharts[] = []
+let chartsReady = false
 let observer: ResizeObserver | null = null
 let resizeFrame = 0
 
-function buildSalesOption(): echarts.EChartsOption {
+function buildSalesOption(trend: SalesTrendVO[]): echarts.EChartsOption {
   return {
     tooltip: {
       trigger: 'axis',
@@ -57,7 +37,7 @@ function buildSalesOption(): echarts.EChartsOption {
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: salesTrendData.dates,
+      data: trend.map((item) => item.date.slice(5)),
       axisTick: { show: false },
     },
     yAxis: {
@@ -70,7 +50,7 @@ function buildSalesOption(): echarts.EChartsOption {
         type: 'line',
         smooth: true,
         symbolSize: 6,
-        data: salesTrendData.amounts,
+        data: trend.map((item) => Number(item.amount)),
         itemStyle: { color: '#409eff' },
         lineStyle: { width: 2 },
         areaStyle: { opacity: 0.15 },
@@ -79,7 +59,7 @@ function buildSalesOption(): echarts.EChartsOption {
   }
 }
 
-function buildStatusOption(): echarts.EChartsOption {
+function buildStatusOption(distribution: OrderStatusDistributionVO[]): echarts.EChartsOption {
   return {
     tooltip: { trigger: 'item', formatter: '{b}: {c} 单（{d}%）' },
     legend: { bottom: 0, type: 'scroll' },
@@ -92,13 +72,16 @@ function buildStatusOption(): echarts.EChartsOption {
         avoidLabelOverlap: true,
         itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
         label: { formatter: '{b}\n{c}' },
-        data: orderStatusData,
+        data: distribution.map((item) => ({
+          name: item.statusName,
+          value: Number(item.count),
+        })),
       },
     ],
   }
 }
 
-function buildStockOption(): echarts.EChartsOption {
+function buildStockOption(top10: StockVO[]): echarts.EChartsOption {
   return {
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     grid: { left: 8, right: 24, top: 16, bottom: 8, containLabel: true },
@@ -106,14 +89,14 @@ function buildStockOption(): echarts.EChartsOption {
     yAxis: {
       type: 'category',
       inverse: true,
-      data: stockWarningData.names,
-      axisLabel: { width: 96, overflow: 'truncate' },
+      data: top10.map((item) => `${item.skuCode} ${item.skuName}`),
+      axisLabel: { width: 120, overflow: 'truncate' },
     },
     series: [
       {
         name: '可用库存',
         type: 'bar',
-        data: stockWarningData.quantities,
+        data: top10.map((item) => Number(item.availableQty)),
         barMaxWidth: 16,
         itemStyle: { color: '#f56c6c', borderRadius: [0, 4, 4, 0] },
       },
@@ -121,7 +104,7 @@ function buildStockOption(): echarts.EChartsOption {
   }
 }
 
-function buildGaugeOption(): echarts.EChartsOption {
+function buildGaugeOption(rate: number): echarts.EChartsOption {
   return {
     series: [
       {
@@ -147,19 +130,58 @@ function buildGaugeOption(): echarts.EChartsOption {
           fontWeight: 600,
           color: '#303133',
         },
-        data: [{ value: agentCompletionRate, name: 'Agent 任务完成率' }],
+        data: [{ value: Number(rate), name: 'Agent 任务完成率' }],
       },
     ],
   }
 }
 
-function mountChart(element: HTMLDivElement | null, option: echarts.EChartsOption) {
-  if (!element) {
+function ensureCharts() {
+  if (chartsReady) {
     return
   }
-  const chart = echarts.init(element)
-  chart.setOption(option)
-  instances.push(chart)
+  if (salesChartRef.value) {
+    salesChart = echarts.init(salesChartRef.value)
+    instances.push(salesChart)
+  }
+  if (statusChartRef.value) {
+    statusChart = echarts.init(statusChartRef.value)
+    instances.push(statusChart)
+  }
+  if (stockChartRef.value) {
+    stockChart = echarts.init(stockChartRef.value)
+    instances.push(stockChart)
+  }
+  if (gaugeChartRef.value) {
+    gaugeChart = echarts.init(gaugeChartRef.value)
+    instances.push(gaugeChart)
+  }
+  chartsReady = true
+}
+
+function renderCharts() {
+  const data = stats.value
+  if (!data) {
+    return
+  }
+  ensureCharts()
+  salesChart?.setOption(buildSalesOption(data.salesTrend), true)
+  statusChart?.setOption(buildStatusOption(data.orderStatusDistribution), true)
+  stockChart?.setOption(buildStockOption(data.lowStockTop10), true)
+  gaugeChart?.setOption(buildGaugeOption(data.agentTaskCompletionRate), true)
+}
+
+async function loadStats() {
+  loading.value = true
+  try {
+    stats.value = await getDashboardStats()
+    await nextTick()
+    renderCharts()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载工作台统计失败')
+  } finally {
+    loading.value = false
+  }
 }
 
 function handleResize() {
@@ -173,12 +195,6 @@ function handleResize() {
 }
 
 onMounted(() => {
-  mountChart(salesChartRef.value, buildSalesOption())
-  mountChart(statusChartRef.value, buildStatusOption())
-  mountChart(stockChartRef.value, buildStockOption())
-  mountChart(gaugeChartRef.value, buildGaugeOption())
-
-  // 每个图表都监听窗口与容器尺寸变化
   window.addEventListener('resize', handleResize)
   observer = new ResizeObserver(handleResize)
   ;[salesChartRef, statusChartRef, stockChartRef, gaugeChartRef].forEach((target) => {
@@ -186,6 +202,7 @@ onMounted(() => {
       observer?.observe(target.value)
     }
   })
+  loadStats()
 })
 
 onBeforeUnmount(() => {
@@ -198,11 +215,21 @@ onBeforeUnmount(() => {
   }
   instances.forEach((chart) => chart.dispose())
   instances.length = 0
+  chartsReady = false
+  salesChart = null
+  statusChart = null
+  stockChart = null
+  gaugeChart = null
 })
 </script>
 
 <template>
-  <div class="workbench">
+  <div v-loading="loading" class="workbench">
+    <div class="workbench-toolbar">
+      <span class="workbench-tip">数据来自实时统计接口</span>
+      <el-button size="small" :loading="loading" @click="loadStats">刷新</el-button>
+    </div>
+
     <div class="workbench-grid">
       <el-card shadow="never" class="chart-card">
         <template #header>
@@ -239,6 +266,18 @@ onBeforeUnmount(() => {
 .workbench {
   min-width: 0;
   overflow-x: hidden;
+}
+
+.workbench-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.workbench-tip {
+  font-size: 13px;
+  color: #909399;
 }
 
 .workbench-grid {

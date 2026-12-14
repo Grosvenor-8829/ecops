@@ -33,10 +33,34 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '工作台' },
       },
       {
+        path: 'products',
+        name: 'AdminProductList',
+        component: () => import('../views/admin/ProductList.vue'),
+        meta: { title: '商品管理' },
+      },
+      {
+        path: 'categories',
+        name: 'AdminCategoryList',
+        component: () => import('../views/admin/CategoryList.vue'),
+        meta: { title: '分类管理' },
+      },
+      {
+        path: 'stocks',
+        name: 'AdminStockList',
+        component: () => import('../views/admin/StockList.vue'),
+        meta: { title: '库存管理' },
+      },
+      {
         path: 'anomalies',
         name: 'AdminAnomalyList',
         component: () => import('../views/admin/AnomalyList.vue'),
         meta: { title: '异常订单' },
+      },
+      {
+        path: 'tasks/timeline',
+        name: 'AdminTaskTimeline',
+        component: () => import('../views/agent/TaskTimeline.vue'),
+        meta: { title: 'Agent 任务' },
       },
       {
         path: 'approvals',
@@ -45,10 +69,10 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '审批中心' },
       },
       {
-        path: 'tasks/timeline',
-        name: 'AdminTaskTimeline',
+        path: 'replay',
+        name: 'AdminReplay',
         component: () => import('../views/agent/TaskTimeline.vue'),
-        meta: { title: '任务时间线' },
+        meta: { title: '回放' },
       },
     ],
   },
