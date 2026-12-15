@@ -1,7 +1,9 @@
 package com.ecops.controller.agent;
 
+import com.ecops.common.result.PageResult;
 import com.ecops.common.result.Result;
 import com.ecops.dto.AgentTaskRequest;
+import com.ecops.dto.AgentTaskVO;
 import com.ecops.service.agent.AgentContext;
 import com.ecops.service.agent.AgentTaskService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 
@@ -26,6 +29,18 @@ public class AgentTaskController {
 
     public AgentTaskController(AgentTaskService agentTaskService) {
         this.agentTaskService = agentTaskService;
+    }
+
+    /**
+     * 分页查询 Agent 任务，支持状态与订单号筛选。
+     */
+    @GetMapping
+    public Result<PageResult<AgentTaskVO>> page(
+            @RequestParam(defaultValue = "1") long pageNum,
+            @RequestParam(defaultValue = "10") long pageSize,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String orderNo) {
+        return Result.success(agentTaskService.pageTasks(pageNum, pageSize, status, orderNo));
     }
 
     /**

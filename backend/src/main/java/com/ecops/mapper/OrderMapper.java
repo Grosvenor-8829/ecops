@@ -6,6 +6,7 @@ import com.ecops.dto.SalesTrendVO;
 import com.ecops.entity.Order;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,4 +45,19 @@ public interface OrderMapper extends BaseMapper<Order> {
              ORDER BY status
             """)
     List<OrderStatusDistributionVO> selectOrderStatusDistribution();
+
+    /**
+     * 按当前状态条件更新订单状态（乐观状态流转），返回受影响行数。
+     */
+    @Update("""
+            UPDATE `order`
+               SET status = #{toStatus},
+                   updated_at = NOW()
+             WHERE id = #{id}
+               AND status = #{fromStatus}
+               AND is_deleted = 0
+            """)
+    int compareAndSetStatus(@Param("id") Long id,
+                            @Param("fromStatus") Integer fromStatus,
+                            @Param("toStatus") Integer toStatus);
 }

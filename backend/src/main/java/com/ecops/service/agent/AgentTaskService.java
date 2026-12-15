@@ -1,6 +1,9 @@
 package com.ecops.service.agent;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ecops.common.result.PageResult;
+import com.ecops.dto.AgentTaskVO;
 import com.ecops.entity.AgentStep;
 import com.ecops.entity.AgentTask;
 import com.ecops.mapper.AgentStepMapper;
@@ -15,6 +18,8 @@ import java.util.List;
  */
 @Service
 public class AgentTaskService {
+
+    private static final long MAX_PAGE_SIZE = 100L;
 
     private final Orchestrator orchestrator;
     private final AgentTaskMapper agentTaskMapper;
@@ -36,6 +41,46 @@ public class AgentTaskService {
      */
     public Long create(AgentContext context) {
         return orchestrator.start(context);
+    }
+
+    /**
+     * 分页查询 Agent 任务，支持状态与订单号（模糊）筛选，按创建时间倒序。
+     */
+    public PageResult<AgentTaskVO> pageTasks(long pageNum, long pageSize,
+                                             String status, String orderNo) {
+        long safePageNum = Math.max(pageNum, 1L);
+        long safePageSize = Math.min(Math.max(pageSize, 1L), MAX_PAGE_SIZE);
+        LambdaQueryWrapper<AgentTask> wrapper = new LambdaQueryWrapper<AgentTask>()
+                .eq(AgentTask::getIsDeleted, 0);
+        if (status != null && !status.trim().isEmpty()) {
+            wrapper.eq(AgentTask::getStatus, status.trim());
+        }
+        if (orderNo != null && !orderNo.trim().isEmpty()) {
+            wrapper.like(AgentTask::getOrderNo, orderNo.trim());
+        }
+        wrapper.orderByDesc(AgentTask::getCreatedAt).orderByDesc(AgentTask::getId);
+
+        Page<AgentTask> page = agentTaskMapper.selectPage(
+                new Page<>(safePageNum, safePageSize), wrapper);
+        List<AgentTaskVO> records = page.getRecords().stream().map(this::toVO).toList();
+        return new PageResult<>(records, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 查询某订单某异常类型的关联任务，按创建时间倒序。
+     */
+    public List<AgentTaskVO> listRelatedTasks(String orderNo, String anomalyType) {
+        if (orderNo == null || orderNo.isBlank()) {
+            return List.of();
+        }
+        LambdaQueryWrapper<AgentTask> wrapper = new LambdaQueryWrapper<AgentTask>()
+                .eq(AgentTask::getIsDeleted, 0)
+                .eq(AgentTask::getOrderNo, orderNo);
+        if (anomalyType != null && !anomalyType.isBlank()) {
+            wrapper.eq(AgentTask::getAnomalyType, anomalyType);
+        }
+        wrapper.orderByDesc(AgentTask::getCreatedAt).orderByDesc(AgentTask::getId);
+        return agentTaskMapper.selectList(wrapper).stream().map(this::toVO).toList();
     }
 
     /**
@@ -76,5 +121,17 @@ public class AgentTaskService {
             return "任务完成，需人工介入";
         }
         return "任务完成";
+    }
+
+    private AgentTaskVO toVO(AgentTask task) {
+        AgentTaskVO vo = new AgentTaskVO();
+        vo.setId(task.getId());
+        vo.setOrderNo(task.getOrderNo());
+        vo.setAnomalyType(task.getAnomalyType());
+        vo.setStatus(task.getStatus());
+        vo.setResultPlan(task.getResultPlan());
+        vo.setCreatedAt(task.getCreatedAt());
+        vo.setUpdatedAt(task.getUpdatedAt());
+        return vo;
     }
 }
