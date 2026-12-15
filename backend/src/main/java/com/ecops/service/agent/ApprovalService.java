@@ -3,24 +3,36 @@ package com.ecops.service.agent;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ecops.common.exception.IllegalStateTransitionException;
 import com.ecops.dto.ApprovalVO;
+import com.ecops.dto.CouponIssueRequest;
 import com.ecops.entity.AgentApproval;
 import com.ecops.entity.AgentTask;
+import com.ecops.entity.CouponTemplate;
 import com.ecops.entity.LogisticsTrack;
 import com.ecops.entity.Order;
+import com.ecops.entity.OrderAnomaly;
 import com.ecops.entity.OrderItem;
 import com.ecops.entity.RefundRecord;
 import com.ecops.entity.RunSnapshot;
 import com.ecops.entity.RunSnapshotEvent;
+import com.ecops.entity.Stock;
+import com.ecops.entity.StockFlow;
+import com.ecops.entity.UserCoupon;
 import com.ecops.mapper.AgentApprovalMapper;
 import com.ecops.mapper.AgentTaskMapper;
+import com.ecops.mapper.CouponTemplateMapper;
 import com.ecops.mapper.LogisticsTrackMapper;
 import com.ecops.mapper.OrderItemMapper;
 import com.ecops.mapper.OrderMapper;
 import com.ecops.mapper.RefundRecordMapper;
 import com.ecops.mapper.RunSnapshotEventMapper;
 import com.ecops.mapper.RunSnapshotMapper;
+import com.ecops.mapper.StockFlowMapper;
+import com.ecops.mapper.StockMapper;
+import com.ecops.service.CouponService;
 import com.ecops.service.OrderService;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,11 +44,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
 
 /**
  * 审批执行服务：待审批记录创建、审批执行、幂等控制与状态流转校验。
@@ -60,14 +74,18 @@ public class ApprovalService {
 
     private static final String ACTION_LOCK_STOCK = "LOCK_STOCK";
     private static final String ACTION_TRANSFER_STOCK = "TRANSFER_STOCK";
+    private static final String ACTION_REPLENISH_STOCK = "REPLENISH_STOCK";
+    private static final String ACTION_ISSUE_COUPON = "ISSUE_COUPON";
     private static final String ACTION_REFUND_MONEY = "REFUND_MONEY";
     private static final String ACTION_CANCEL_ORDER = "CANCEL_ORDER";
+    private static final String ACTION_CHANGE_ADDRESS = "CHANGE_ADDRESS";
     private static final String ACTION_BLOCK_ACTION = "BLOCK_ACTION";
     private static final String ACTION_RESEND = "RESEND";
     private static final String ACTION_INTERCEPT = "INTERCEPT";
 
     private static final DateTimeFormatter ID_FORMATTER =
             DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
+    private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
 
     /** 并发重复审批时等待首次执行结果的最长时间 */
     private static final long DUPLICATE_WAIT_MS = 3_000L;
@@ -81,7 +99,11 @@ public class ApprovalService {
     private final OrderItemMapper orderItemMapper;
     private final RefundRecordMapper refundRecordMapper;
     private final LogisticsTrackMapper logisticsTrackMapper;
+    private final CouponTemplateMapper couponTemplateMapper;
+    private final StockMapper stockMapper;
+    private final StockFlowMapper stockFlowMapper;
     private final OrderService orderService;
+    private final CouponService couponService;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
 
@@ -93,7 +115,11 @@ public class ApprovalService {
                            OrderItemMapper orderItemMapper,
                            RefundRecordMapper refundRecordMapper,
                            LogisticsTrackMapper logisticsTrackMapper,
+                           CouponTemplateMapper couponTemplateMapper,
+                           StockMapper stockMapper,
+                           StockFlowMapper stockFlowMapper,
                            OrderService orderService,
+                           CouponService couponService,
                            ObjectMapper objectMapper,
                            TransactionTemplate transactionTemplate) {
         this.approvalMapper = approvalMapper;
@@ -104,7 +130,11 @@ public class ApprovalService {
         this.orderItemMapper = orderItemMapper;
         this.refundRecordMapper = refundRecordMapper;
         this.logisticsTrackMapper = logisticsTrackMapper;
+        this.couponTemplateMapper = couponTemplateMapper;
+        this.stockMapper = stockMapper;
+        this.stockFlowMapper = stockFlowMapper;
         this.orderService = orderService;
+        this.couponService = couponService;
         this.objectMapper = objectMapper;
         this.transactionTemplate = transactionTemplate;
     }
@@ -299,13 +329,20 @@ public class ApprovalService {
         if (order == null) {
             throw new IllegalStateException("订单不存在: " + task.getOrderNo());
         }
+        Map<String, Object> params = loadApprovalParams(approval);
 
         String actionType = approval.getActionType();
         switch (actionType) {
-            case ACTION_TRANSFER_STOCK, ACTION_LOCK_STOCK -> lockOrderStock(task.getOrderNo(), order.getId());
-            case ACTION_REFUND_MONEY -> createMockRefund(order);
-            case ACTION_CANCEL_ORDER -> updateOrderStatus(order, Order.STATUS_CANCELLED);
-            case ACTION_BLOCK_ACTION -> updateOrderStatus(order, Order.STATUS_ANOMALY);
+            case ACTION_LOCK_STOCK -> lockOrderStock(task.getOrderNo(), order.getId());
+            case ACTION_TRANSFER_STOCK -> increaseStock(order, params, StockFlow.BIZ_TRANSFER_ADJUST);
+            case ACTION_REPLENISH_STOCK -> increaseStock(order, params, StockFlow.BIZ_ADJUST);
+            case ACTION_ISSUE_COUPON -> issueCoupon(order, params);
+            case ACTION_REFUND_MONEY -> createMockRefund(order, task);
+            case ACTION_CANCEL_ORDER -> cancelOrder(order);
+            case ACTION_CHANGE_ADDRESS -> changeAddress(order, params);
+            case ACTION_BLOCK_ACTION -> log.info(
+                    "审批阻断动作已记录，不写业务数据, taskId={}, actionId={}",
+                    approval.getTaskId(), approval.getActionId());
             case ACTION_RESEND -> updateLogisticsStatus(task.getOrderNo(), LogisticsTrack.STATUS_RESENT);
             case ACTION_INTERCEPT -> updateLogisticsStatus(task.getOrderNo(), LogisticsTrack.STATUS_INTERCEPTED);
             default -> throw new IllegalStateException("未支持的审批动作: " + actionType);
@@ -313,15 +350,47 @@ public class ApprovalService {
     }
 
     /**
-     * 库存类动作：按订单明细为每个 SKU 锁定库存。
-     * <p>演示环境没有多仓模型，“调拨”落为把订单所需数量锁入预占池，
-     * 复用库存三段式的第一段，保证 available_qty/locked_qty 与库存流水同步变化。</p>
+     * 审批动作参数保存在 APPROVAL_PENDING 快照事件的 payload.params 中，按 actionId 匹配。
+     */
+    private Map<String, Object> loadApprovalParams(AgentApproval approval) {
+        List<RunSnapshotEvent> events = runSnapshotEventMapper.selectList(
+                new LambdaQueryWrapper<RunSnapshotEvent>()
+                        .eq(RunSnapshotEvent::getTaskId, approval.getTaskId())
+                        .eq(RunSnapshotEvent::getEventType, RunSnapshotEvent.EVENT_APPROVAL_PENDING)
+                        .eq(RunSnapshotEvent::getIsDeleted, 0)
+                        .orderByDesc(RunSnapshotEvent::getId));
+        if (events == null || events.isEmpty()) {
+            return Map.of();
+        }
+        for (RunSnapshotEvent event : events) {
+            if (event.getPayload() == null || event.getPayload().isBlank()) {
+                continue;
+            }
+            try {
+                JsonNode root = objectMapper.readTree(event.getPayload());
+                if (!approval.getActionId().equals(root.path("actionId").asText())) {
+                    continue;
+                }
+                JsonNode paramsNode = root.get("params");
+                if (paramsNode != null && paramsNode.isObject()) {
+                    return objectMapper.convertValue(paramsNode,
+                            new TypeReference<Map<String, Object>>() {
+                            });
+                }
+                return Map.of();
+            } catch (Exception ignored) {
+                // 跳过损坏事件，继续匹配其它事件
+            }
+        }
+        return Map.of();
+    }
+
+    /**
+     * 库存类动作：LOCK_STOCK 按订单明细将库存锁入预占池。
      */
     private void lockOrderStock(String orderNo, Long orderId) {
-        List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
-                .eq(OrderItem::getOrderId, orderId)
-                .eq(OrderItem::getIsDeleted, 0));
-        if (items == null || items.isEmpty()) {
+        List<OrderItem> items = loadOrderItems(orderId);
+        if (items.isEmpty()) {
             throw new IllegalStateException("订单明细为空，无法执行库存动作: " + orderNo);
         }
         for (OrderItem item : items) {
@@ -330,15 +399,273 @@ public class ApprovalService {
     }
 
     /**
-     * 资金类动作：演示环境不接真实支付网关，落一条 SUCCESS 退款流水。
+     * 单仓简化调拨/补货：增加 available_qty，写 stock_flow 并记录前后值。
+     * <p>TRANSFER_STOCK 写 {@code TRANSFER_ADJUST}，REPLENISH_STOCK 写 {@code ADJUST}。</p>
      */
-    private void createMockRefund(Order order) {
+    private void increaseStock(Order order, Map<String, Object> params, String bizType) {
+        List<StockTarget> targets = resolveStockTargets(order, params);
+        for (StockTarget target : targets) {
+            applyStockIncrease(order.getOrderNo(), target.skuId(), target.quantity(), bizType);
+        }
+    }
+
+    private List<StockTarget> resolveStockTargets(Order order, Map<String, Object> params) {
+        Long skuId = toLong(params.get("skuId"));
+        Integer qty = toPositiveInt(params.get("qty"));
+        if (qty == null) {
+            qty = toPositiveInt(params.get("quantity"));
+        }
+        if (skuId != null && qty != null) {
+            return List.of(new StockTarget(skuId, qty));
+        }
+        List<OrderItem> items = loadOrderItems(order.getId());
+        List<StockTarget> targets = new ArrayList<>();
+        for (OrderItem item : items) {
+            if (item.getSkuId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
+                targets.add(new StockTarget(item.getSkuId(), item.getQuantity()));
+            }
+        }
+        if (targets.isEmpty()) {
+            throw new IllegalStateException("订单明细为空，无法执行库存动作: " + order.getOrderNo());
+        }
+        return targets;
+    }
+
+    private void applyStockIncrease(String orderNo, Long skuId, int qty, String bizType) {
+        Stock stock = stockMapper.selectOne(new LambdaQueryWrapper<Stock>()
+                .eq(Stock::getSkuId, skuId)
+                .eq(Stock::getIsDeleted, 0));
+        if (stock == null) {
+            throw new IllegalStateException("库存记录不存在：skuId=" + skuId);
+        }
+        int beforeQty = stock.getAvailableQty() == null ? 0 : stock.getAvailableQty();
+        long afterQtyLong = (long) beforeQty + qty;
+        if (afterQtyLong > Integer.MAX_VALUE) {
+            throw new IllegalStateException("库存调整后数量溢出：skuId=" + skuId);
+        }
+        int updated = stockMapper.adjustStock(stock.getId(), qty, stock.getVersion());
+        if (updated != 1) {
+            throw new IllegalStateException("库存调整失败：库存已被并发修改，请重试");
+        }
+        StockFlow flow = new StockFlow();
+        flow.setSkuId(skuId);
+        flow.setOrderNo(orderNo);
+        flow.setBizType(bizType);
+        flow.setChangeQty(qty);
+        flow.setBeforeQty(beforeQty);
+        flow.setAfterQty((int) afterQtyLong);
+        flow.setIsDeleted(0);
+        stockFlowMapper.insert(flow);
+    }
+
+    /**
+     * 资金/补偿类动作：发券补偿，写 user_coupon 并更新 coupon_template.issued_qty。
+     * <p>优先使用审批参数中的 couponTemplateId/templateId；否则按 amount 匹配模板，
+     * 仍未匹配时取第一个启用且有余量的模板。</p>
+     */
+    private void issueCoupon(Order order, Map<String, Object> params) {
+        Long userId = order.getUserId();
+        if (userId == null || userId <= 0) {
+            throw new IllegalStateException("订单用户不合法，无法发券: " + order.getOrderNo());
+        }
+        Long templateId = toLong(params.get("couponTemplateId"));
+        if (templateId == null) {
+            templateId = toLong(params.get("templateId"));
+        }
+        if (templateId == null) {
+            templateId = resolveCouponTemplateId(params);
+        }
+        if (templateId == null) {
+            throw new IllegalStateException("未找到可发放的优惠券模板: " + order.getOrderNo());
+        }
+        CouponIssueRequest request = new CouponIssueRequest();
+        request.setUserId(userId);
+        request.setCouponTemplateId(templateId);
+        request.setSource(UserCoupon.SOURCE_AGENT_COMPENSATION);
+        couponService.issueCoupon(request);
+    }
+
+    private Long resolveCouponTemplateId(Map<String, Object> params) {
+        List<CouponTemplate> raw = couponTemplateMapper.selectList(
+                new LambdaQueryWrapper<CouponTemplate>()
+                        .eq(CouponTemplate::getIsDeleted, 0)
+                        .eq(CouponTemplate::getStatus, CouponTemplate.STATUS_ENABLED)
+                        .orderByAsc(CouponTemplate::getId));
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        List<CouponTemplate> available = raw.stream()
+                .filter(template -> template.getTotalQty() != null
+                        && (template.getIssuedQty() == null ? 0 : template.getIssuedQty())
+                        < template.getTotalQty())
+                .toList();
+        if (available.isEmpty()) {
+            return null;
+        }
+        BigDecimal targetAmount = toBigDecimal(params.get("amount"));
+        if (targetAmount != null) {
+            for (CouponTemplate template : available) {
+                if (template.getAmount() != null
+                        && template.getAmount().compareTo(targetAmount) == 0) {
+                    return template.getId();
+                }
+            }
+            CouponTemplate closest = null;
+            BigDecimal minDiff = null;
+            for (CouponTemplate template : available) {
+                if (template.getAmount() == null) {
+                    continue;
+                }
+                BigDecimal diff = template.getAmount().subtract(targetAmount).abs();
+                if (minDiff == null || diff.compareTo(minDiff) < 0) {
+                    minDiff = diff;
+                    closest = template;
+                }
+            }
+            if (closest != null) {
+                return closest.getId();
+            }
+        }
+        return available.get(0).getId();
+    }
+
+    /**
+     * 资金类动作：演示环境不接真实支付网关，落一条 SUCCESS 退款流水。
+     * <p>E5（退款未回滚）场景同时补回库存并写 RELEASE 流水。</p>
+     */
+    private void createMockRefund(Order order, AgentTask task) {
         RefundRecord refund = new RefundRecord();
         refund.setOrderNo(order.getOrderNo());
         refund.setRefundNo(generateRefundNo());
         refund.setStatus(RefundRecord.STATUS_SUCCESS);
         refund.setAmount(order.getTotalAmount() == null ? BigDecimal.ZERO : order.getTotalAmount());
         refundRecordMapper.insert(refund);
+        if (OrderAnomaly.TYPE_E5.equals(task.getAnomalyType())) {
+            List<OrderItem> items = loadOrderItems(order.getId());
+            for (OrderItem item : items) {
+                if (item.getSkuId() != null && item.getQuantity() != null && item.getQuantity() > 0) {
+                    applyStockIncrease(order.getOrderNo(), item.getSkuId(),
+                            item.getQuantity(), StockFlow.BIZ_RELEASE);
+                }
+            }
+        }
+    }
+
+    /**
+     * 取消订单：状态置 50，有预占时释放库存并写 RELEASE 流水。
+     */
+    private void cancelOrder(Order order) {
+        updateOrderStatus(order, Order.STATUS_CANCELLED);
+        List<OrderItem> items = loadOrderItems(order.getId());
+        for (OrderItem item : items) {
+            if (item.getSkuId() == null || item.getQuantity() == null || item.getQuantity() <= 0) {
+                continue;
+            }
+            Stock stock = stockMapper.selectOne(new LambdaQueryWrapper<Stock>()
+                    .eq(Stock::getSkuId, item.getSkuId())
+                    .eq(Stock::getIsDeleted, 0));
+            if (stock != null && stock.getLockedQty() != null
+                    && stock.getLockedQty() >= item.getQuantity()) {
+                orderService.releaseStock(order.getOrderNo(), item.getSkuId(), item.getQuantity());
+            }
+        }
+    }
+
+    /**
+     * 修改收货信息：仅更新审批参数中提供的字段。
+     */
+    private void changeAddress(Order order, Map<String, Object> params) {
+        String receiverName = firstNonBlank(params.get("receiverName"));
+        String receiverPhone = firstNonBlank(params.get("receiverPhone"));
+        if (receiverPhone == null) {
+            receiverPhone = firstNonBlank(params.get("phone"));
+        }
+        String receiverAddress = firstNonBlank(params.get("receiverAddress"));
+        if (receiverAddress == null) {
+            receiverAddress = firstNonBlank(params.get("address"));
+        }
+        if (receiverAddress == null) {
+            receiverAddress = firstNonBlank(params.get("newAddress"));
+        }
+        if (receiverName == null && receiverPhone == null && receiverAddress == null) {
+            throw new IllegalArgumentException("CHANGE_ADDRESS 缺少收货信息参数");
+        }
+        if (receiverName != null && receiverName.length() > 50) {
+            throw new IllegalArgumentException("收货人姓名长度不能超过 50");
+        }
+        if (receiverPhone != null && !PHONE_PATTERN.matcher(receiverPhone).matches()) {
+            throw new IllegalArgumentException("收货人手机号格式不合法");
+        }
+        if (receiverAddress != null && receiverAddress.length() > 255) {
+            throw new IllegalArgumentException("收货地址长度不能超过 255");
+        }
+        Order update = new Order();
+        update.setId(order.getId());
+        if (receiverName != null) {
+            update.setReceiverName(receiverName);
+        }
+        if (receiverPhone != null) {
+            update.setReceiverPhone(receiverPhone);
+        }
+        if (receiverAddress != null) {
+            update.setReceiverAddress(receiverAddress);
+        }
+        orderMapper.updateById(update);
+    }
+
+    private List<OrderItem> loadOrderItems(Long orderId) {
+        List<OrderItem> items = orderItemMapper.selectList(new LambdaQueryWrapper<OrderItem>()
+                .eq(OrderItem::getOrderId, orderId)
+                .eq(OrderItem::getIsDeleted, 0));
+        return items == null ? List.of() : items;
+    }
+
+    private Long toLong(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        String text = String.valueOf(value).trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private Integer toPositiveInt(Object value) {
+        Long number = toLong(value);
+        if (number == null || number <= 0 || number > Integer.MAX_VALUE) {
+            return null;
+        }
+        return number.intValue();
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal;
+        }
+        try {
+            return new BigDecimal(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private String firstNonBlank(Object value) {
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        return text.isEmpty() ? null : text;
     }
 
     private void updateOrderStatus(Order order, int status) {
@@ -526,5 +853,11 @@ public class ApprovalService {
         String message = throwable.getMessage();
         return message == null || message.isBlank()
                 ? throwable.getClass().getSimpleName() : message;
+    }
+
+    /**
+     * 库存动作目标：SKU 与调整数量。
+     */
+    private record StockTarget(Long skuId, int quantity) {
     }
 }
