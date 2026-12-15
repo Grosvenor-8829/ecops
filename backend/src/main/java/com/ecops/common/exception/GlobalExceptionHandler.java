@@ -1,5 +1,8 @@
 package com.ecops.common.exception;
 
+import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotPermissionException;
+import cn.dev33.satoken.exception.NotRoleException;
 import com.ecops.common.result.Result;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -9,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
 
@@ -24,6 +28,26 @@ public class GlobalExceptionHandler {
 
     public GlobalExceptionHandler(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+    }
+
+    /**
+     * 未登录/Sa-Token 校验失败：统一返回 HTTP 401。
+     */
+    @ExceptionHandler({NotLoginException.class, UnauthorizedException.class})
+    public void handleNotLogin(Exception e, HttpServletResponse response) throws IOException {
+        log.warn("未认证访问: {}", e.getMessage());
+        String message = e instanceof UnauthorizedException && e.getMessage() != null
+                && !e.getMessage().isBlank() ? e.getMessage() : "未登录或登录已过期";
+        writeJson(response, HttpStatus.UNAUTHORIZED.value(), message);
+    }
+
+    /**
+     * Sa-Token 无角色/无权限：统一返回 HTTP 403。
+     */
+    @ExceptionHandler({NotRoleException.class, NotPermissionException.class})
+    public void handleSaTokenForbidden(Exception e, HttpServletResponse response) throws IOException {
+        log.warn("无权限访问: {}", e.getMessage());
+        writeJson(response, HttpStatus.FORBIDDEN.value(), "无权限访问");
     }
 
     /**
@@ -58,6 +82,16 @@ public class GlobalExceptionHandler {
                                        HttpServletResponse response) throws IOException {
         log.warn("资源不存在: {}", e.getMessage());
         writeJson(response, HttpStatus.NOT_FOUND.value(), e.getMessage());
+    }
+
+    /**
+     * 未匹配到接口：统一返回 HTTP 404，避免落入 500 兜底异常。
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public void handleNoResourceFound(NoResourceFoundException e,
+                                      HttpServletResponse response) throws IOException {
+        log.warn("接口不存在: {}", e.getResourcePath());
+        writeJson(response, HttpStatus.NOT_FOUND.value(), "接口不存在");
     }
 
     /**
