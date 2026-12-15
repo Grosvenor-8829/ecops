@@ -44,6 +44,28 @@ public class AgentTaskService {
     }
 
     /**
+     * 创建 T5 运营诊断任务：使用占位订单号 OPERATION / 异常类型 T5，
+     * 不写 order_anomaly，不生成审批，仅返回 ProductOpsAgent 建议/草稿。
+     */
+    public Long createOperationDiagnosis(String goal, String scope) {
+        if (goal == null || goal.trim().isEmpty()) {
+            throw new IllegalArgumentException("goal 不能为空");
+        }
+        String normalizedGoal = goal.trim();
+        if (normalizedGoal.length() > 200) {
+            throw new IllegalArgumentException("goal 长度不能超过 200");
+        }
+        String normalizedScope = null;
+        if (scope != null && !scope.trim().isEmpty()) {
+            normalizedScope = scope.trim();
+            if (normalizedScope.length() > 100) {
+                throw new IllegalArgumentException("scope 长度不能超过 100");
+            }
+        }
+        return create(AgentContext.operationDiagnosis(normalizedGoal, normalizedScope));
+    }
+
+    /**
      * 分页查询 Agent 任务，支持状态与订单号（模糊）筛选，按创建时间倒序。
      */
     public PageResult<AgentTaskVO> pageTasks(long pageNum, long pageSize,
