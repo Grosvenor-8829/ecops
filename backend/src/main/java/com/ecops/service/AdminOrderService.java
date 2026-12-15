@@ -19,6 +19,7 @@ import com.ecops.entity.OrderItem;
 import com.ecops.entity.PaymentRecord;
 import com.ecops.entity.Sku;
 import com.ecops.entity.Stock;
+import com.ecops.infrastructure.payment.PaymentProvider;
 import com.ecops.mapper.LogisticsTrackMapper;
 import com.ecops.mapper.OperationLogMapper;
 import com.ecops.mapper.OrderAnomalyMapper;
@@ -59,6 +60,7 @@ public class AdminOrderService {
     private final StockMapper stockMapper;
     private final OperationLogMapper operationLogMapper;
     private final OrderService orderService;
+    private final PaymentProvider paymentProvider;
 
     public AdminOrderService(OrderMapper orderMapper,
                              OrderItemMapper orderItemMapper,
@@ -68,7 +70,8 @@ public class AdminOrderService {
                              SkuMapper skuMapper,
                              StockMapper stockMapper,
                              OperationLogMapper operationLogMapper,
-                             OrderService orderService) {
+                             OrderService orderService,
+                             PaymentProvider paymentProvider) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.paymentRecordMapper = paymentRecordMapper;
@@ -78,6 +81,7 @@ public class AdminOrderService {
         this.stockMapper = stockMapper;
         this.operationLogMapper = operationLogMapper;
         this.orderService = orderService;
+        this.paymentProvider = paymentProvider;
     }
 
     /**
@@ -204,6 +208,68 @@ public class AdminOrderService {
                 "取消订单 orderId=" + id + ", orderNo=" + order.getOrderNo()
                         + ", status=" + fromStatus + "->" + Order.STATUS_CANCELLED
                         + ", releasedItems=" + releasedCount + ", skippedItems=" + skippedCount);
+        return getOrderDetail(id);
+    }
+
+    /**
+     * 演示开关：模拟“支付成功但库存扣减失败”触发 E1。
+     * <p>仅待支付订单可操作；写入 SUCCESS 支付流水、订单置为已支付待发货，但不执行扣减
+     * （不写 DEDUCT 流水），同时直接落 E1 异常记录与 MANUAL_DEMO 操作日志；
+     * 不自动发起 Agent 任务。</p>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OrderDetailVO simulateDeductFail(Long id) {
+        Order order = requireOrder(id);
+        if (!Integer.valueOf(Order.STATUS_WAIT_PAY).equals(order.getStatus())) {
+            throw new IllegalArgumentException("仅待支付订单可模拟扣减失败，当前状态："
+                    + statusName(order.getStatus()));
+        }
+        Long unresolvedE1 = orderAnomalyMapper.selectCount(new LambdaQueryWrapper<OrderAnomaly>()
+                .eq(OrderAnomaly::getOrderNo, order.getOrderNo())
+                .eq(OrderAnomaly::getAnomalyType, OrderAnomaly.TYPE_E1)
+                .in(OrderAnomaly::getStatus,
+                        OrderAnomaly.STATUS_UNHANDLED, OrderAnomaly.STATUS_HANDLING)
+                .eq(OrderAnomaly::getIsDeleted, 0));
+        if (unresolvedE1 != null && unresolvedE1 > 0) {
+            throw new IllegalArgumentException("该订单已存在未解决的 E1 异常");
+        }
+
+        int updated = orderMapper.compareAndSetStatus(
+                id, Order.STATUS_WAIT_PAY, Order.STATUS_PAID_NOT_SHIPPED);
+        if (updated != 1) {
+            throw new IllegalStateException("订单状态已变更，请刷新后重试");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        Order orderUpdate = new Order();
+        orderUpdate.setId(id);
+        orderUpdate.setPaidAt(now);
+        orderMapper.updateById(orderUpdate);
+
+        // 模拟支付成功流水，但故意不执行库存扣减（不产生 DEDUCT 流水）
+        String payNo = paymentProvider.createPayment(order.getOrderNo(), order.getTotalAmount());
+        PaymentRecord payment = new PaymentRecord();
+        payment.setOrderNo(order.getOrderNo());
+        payment.setPayNo(payNo);
+        payment.setStatus(PaymentRecord.STATUS_SUCCESS);
+        payment.setAmount(order.getTotalAmount());
+        payment.setIsDeleted(0);
+        paymentRecordMapper.insert(payment);
+
+        OrderAnomaly anomaly = new OrderAnomaly();
+        anomaly.setOrderNo(order.getOrderNo());
+        anomaly.setAnomalyType(OrderAnomaly.TYPE_E1);
+        anomaly.setStatus(OrderAnomaly.STATUS_UNHANDLED);
+        anomaly.setDetectTime(now);
+        anomaly.setIsDeleted(0);
+        orderAnomalyMapper.insert(anomaly);
+
+        saveOperationLog("MANUAL_DEMO", order.getOrderNo(),
+                "MANUAL_DEMO 模拟库存扣减失败 orderId=" + id
+                        + ", orderNo=" + order.getOrderNo()
+                        + ", paymentStatus=" + PaymentRecord.STATUS_SUCCESS
+                        + ", deductStatus=FAIL"
+                        + ", anomalyId=" + anomaly.getId()
+                        + ", anomalyType=" + OrderAnomaly.TYPE_E1);
         return getOrderDetail(id);
     }
 

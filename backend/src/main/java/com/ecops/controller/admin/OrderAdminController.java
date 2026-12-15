@@ -60,4 +60,12 @@ public class OrderAdminController {
     public Result<OrderDetailVO> cancel(@PathVariable Long id) {
         return Result.success(adminOrderService.cancelOrder(id));
     }
+
+    /**
+     * E1 演示开关：模拟支付成功但库存扣减失败（仅 ADMIN/OPERATOR）。
+     */
+    @PostMapping("/{id}/simulate-deduct-fail")
+    public Result<OrderDetailVO> simulateDeductFail(@PathVariable Long id) {
+        return Result.success(adminOrderService.simulateDeductFail(id));
+    }
 }
