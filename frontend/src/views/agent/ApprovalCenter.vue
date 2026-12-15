@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { approveTask, listApprovals } from '../../api/approval'
 import type { ApprovalResult, ApprovalVO } from '../../api/approval'
@@ -27,16 +28,51 @@ const STATUS_MAP: Record<string, { text: string; type: TagType }> = {
 const ACTION_TYPE_TEXT: Record<string, string> = {
   LOCK_STOCK: '锁定库存',
   TRANSFER_STOCK: '调拨库存',
+  REPLENISH_STOCK: '库存补货',
+  ISSUE_COUPON: '发券补偿',
   REFUND_MONEY: '退款',
   CANCEL_ORDER: '取消订单',
-  BLOCK_ACTION: '拦截动作',
+  CHANGE_ADDRESS: '修改地址',
+  BLOCK_ACTION: '风控阻断',
   RESEND: '重新发货',
   INTERCEPT: '物流拦截',
 }
 
+/** 审批中心仅显示需人工审批的库存/物流/资金类动作 */
+const APPROVAL_ACTIONS = new Set([
+  'LOCK_STOCK',
+  'TRANSFER_STOCK',
+  'REPLENISH_STOCK',
+  'ISSUE_COUPON',
+  'REFUND_MONEY',
+  'CANCEL_ORDER',
+  'BLOCK_ACTION',
+  'RESEND',
+  'INTERCEPT',
+])
+
+const route = useRoute()
+const router = useRouter()
+
 const approvals = ref<ApprovalVO[]>([])
 const loading = ref(false)
 const statusFilter = ref<string>('')
+
+const taskIdFilter = computed<number | null>(() => {
+  const raw = Number(route.query.taskId)
+  return Number.isInteger(raw) && raw > 0 ? raw : null
+})
+
+const visibleApprovals = computed(() => {
+  if (taskIdFilter.value === null) {
+    return approvals.value
+  }
+  return approvals.value.filter((item) => item.taskId === taskIdFilter.value)
+})
+
+function clearTaskFilter() {
+  router.replace({ path: '/admin/approvals' })
+}
 
 const dialogVisible = ref(false)
 const current = ref<ApprovalVO | null>(null)
@@ -49,7 +85,8 @@ const canDecide = computed(
 async function loadApprovals() {
   loading.value = true
   try {
-    approvals.value = await listApprovals(statusFilter.value || undefined)
+    const list = await listApprovals(statusFilter.value || undefined)
+    approvals.value = list.filter((item) => APPROVAL_ACTIONS.has(item.actionType))
   } catch (error) {
     const message = error instanceof Error ? error.message : '加载审批列表失败'
     ElMessage.error(message)
@@ -127,9 +164,13 @@ onMounted(loadApprovals)
         />
       </el-select>
       <el-button @click="loadApprovals">刷新</el-button>
+      <span v-if="taskIdFilter !== null" class="task-filter-tip">
+        当前仅显示任务 #{{ taskIdFilter }} 的审批记录
+        <el-button link type="primary" @click="clearTaskFilter">查看全部</el-button>
+      </span>
     </div>
 
-    <el-table v-loading="loading" :data="approvals" stripe style="width: 100%">
+    <el-table v-loading="loading" :data="visibleApprovals" stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="taskId" label="任务ID" width="100" />
       <el-table-column label="订单号" min-width="190" show-overflow-tooltip>
@@ -216,5 +257,10 @@ onMounted(loadApprovals)
 .filter-label {
   font-size: 14px;
   color: #606266;
+}
+
+.task-filter-tip {
+  font-size: 13px;
+  color: #909399;
 }
 </style>

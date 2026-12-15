@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import ReplayControl from './ReplayControl.vue'
 
@@ -40,6 +40,18 @@ const STEP_STATUS_MAP: Record<string, { text: string; type: TagType }> = {
   DEGRADED: { text: '降级', type: 'warning' },
 }
 
+/** 6 个执行 Agent + 2 个编排角色展示名称映射 */
+const AGENT_NAME_TEXT: Record<string, string> = {
+  Planner: 'Planner · 规划器',
+  OrderAgent: 'OrderAgent · 订单执行',
+  InventoryAgent: 'InventoryAgent · 库存执行',
+  LogisticsAgent: 'LogisticsAgent · 物流执行',
+  RiskAgent: 'RiskAgent · 风控执行',
+  ServiceAgent: 'ServiceAgent · 客服执行',
+  ProductOpsAgent: 'ProductOpsAgent · 商品运营（只读建议）',
+  Reviewer: 'Reviewer · 仲裁器',
+}
+
 const CONNECTION_TEXT: Record<ConnectionState, string> = {
   idle: '未连接',
   connecting: '连接中',
@@ -59,7 +71,22 @@ const CONNECTION_TYPE: Record<ConnectionState, TagType> = {
 type ViewMode = 'live' | 'replay'
 
 const route = useRoute()
-const mode = ref<ViewMode>(route.path === '/admin/replay' ? 'replay' : 'live')
+const router = useRouter()
+/**
+ * 模式由路由决定：/admin/replay 固定回放，/admin/tasks/timeline 固定实时。
+ * 切换 radio 时同步 router.replace，使 URL、菜单高亮、面包屑与面板保持一致。
+ */
+const mode = computed<ViewMode>({
+  get: () => (route.path === '/admin/replay' ? 'replay' : 'live'),
+  set: (value: ViewMode) => {
+    const target = value === 'replay' ? '/admin/replay' : '/admin/tasks/timeline'
+    if (route.path === target) {
+      return
+    }
+    const query = taskId.value ? { taskId: String(taskId.value) } : {}
+    router.replace({ path: target, query })
+  },
+})
 const taskId = ref<number | undefined>()
 const state = ref<ConnectionState>('idle')
 const steps = ref<TimelineStep[]>([])
@@ -186,26 +213,36 @@ function disconnect() {
   state.value = 'idle'
 }
 
-watch(mode, (value) => {
-  if (value === 'replay') {
-    // 切换回放时关闭 SSE，数据源改为 run_snapshot_event
-    disconnect()
+function resetLiveState() {
+  closeSource()
+  steps.value = []
+  terminal.value = null
+  lastArrival = 0
+  retryCount = 0
+  state.value = 'idle'
+}
+
+function applyRouteState() {
+  const fromQuery = Number(route.query.taskId)
+  const hasQueryTaskId = Number.isInteger(fromQuery) && fromQuery > 0
+  resetLiveState()
+  if (hasQueryTaskId) {
+    taskId.value = fromQuery
   }
-})
+  if (mode.value === 'live' && taskId.value) {
+    connect()
+  }
+}
 
 watch(
-  () => route.path,
-  (path) => {
-    mode.value = path === '/admin/replay' ? 'replay' : 'live'
+  () => route.fullPath,
+  () => {
+    applyRouteState()
   },
 )
 
 onMounted(() => {
-  const fromQuery = Number(route.query.taskId)
-  if (Number.isInteger(fromQuery) && fromQuery > 0) {
-    taskId.value = fromQuery
-    connect()
-  }
+  applyRouteState()
 })
 
 onBeforeUnmount(() => {
@@ -250,15 +287,24 @@ onBeforeUnmount(() => {
       >
         <el-card shadow="never" class="step-card">
           <div class="step-header">
-            <span class="step-agent">{{ step.agentName }}</span>
+            <span class="step-agent">{{ AGENT_NAME_TEXT[step.agentName] ?? step.agentName }}</span>
             <el-tag :type="STEP_STATUS_MAP[step.status]?.type ?? 'info'" size="small">
               {{ STEP_STATUS_MAP[step.status]?.text ?? step.status }}
+            </el-tag>
+            <el-tag v-if="step.agentName === 'ProductOpsAgent'" type="info" size="small">
+              只读建议
             </el-tag>
             <span class="step-elapsed">
               {{ step.elapsedMs === null ? '首条事件' : `距上一步 ${step.elapsedMs}ms` }}
             </span>
           </div>
           <p class="step-content">{{ step.content }}</p>
+          <p
+            v-if="step.agentName === 'ProductOpsAgent' && step.status === 'SUCCESS'"
+            class="readonly-tip"
+          >
+            ProductOpsAgent 仅输出建议/草稿，不进入审批执行；如需执行请前往商品管理/库存管理进行后台操作。
+          </p>
           <el-collapse v-if="step.json" class="step-json">
             <el-collapse-item title="JSON 数据" :name="String(index)">
               <pre class="json-pre">{{ step.json }}</pre>
@@ -341,6 +387,12 @@ onBeforeUnmount(() => {
   color: #606266;
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+.readonly-tip {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #909399;
 }
 
 .step-json {

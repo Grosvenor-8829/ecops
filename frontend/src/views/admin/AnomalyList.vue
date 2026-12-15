@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { pageAnomalies } from '../../api/anomaly'
 import type { AnomalyVO } from '../../api/anomaly'
+
+const router = useRouter()
 
 /** E1~E5 异常类型展示文案 */
 const ANOMALY_TYPE_TEXT: Record<string, string> = {
@@ -68,6 +71,10 @@ function formatTime(value: string | null) {
   return value ? value.replace('T', ' ').slice(0, 19) : '-'
 }
 
+function goDetail(anomalyId: number) {
+  router.push(`/admin/anomalies/${anomalyId}`)
+}
+
 onMounted(loadAnomalies)
 </script>
 
@@ -99,6 +106,11 @@ onMounted(loadAnomalies)
           <el-tag :type="STATUS_MAP[row.status]?.type ?? 'info'" size="small">
             {{ STATUS_MAP[row.status]?.text ?? row.status }}
           </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="110" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="goDetail(row.anomalyId)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>

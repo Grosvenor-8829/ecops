@@ -51,16 +51,34 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '库存管理' },
       },
       {
+        path: 'orders',
+        name: 'AdminOrderList',
+        component: () => import('../views/admin/OrderList.vue'),
+        meta: { title: '订单管理' },
+      },
+      {
         path: 'anomalies',
         name: 'AdminAnomalyList',
         component: () => import('../views/admin/AnomalyList.vue'),
         meta: { title: '异常订单' },
       },
       {
+        path: 'anomalies/:id',
+        name: 'AdminAnomalyDetail',
+        component: () => import('../views/admin/AnomalyDetail.vue'),
+        meta: { title: '异常详情' },
+      },
+      {
+        path: 'tasks',
+        name: 'AdminTaskList',
+        component: () => import('../views/agent/TaskList.vue'),
+        meta: { title: 'Agent 任务' },
+      },
+      {
         path: 'tasks/timeline',
         name: 'AdminTaskTimeline',
         component: () => import('../views/agent/TaskTimeline.vue'),
-        meta: { title: 'Agent 任务' },
+        meta: { title: '任务时间线' },
       },
       {
         path: 'approvals',

@@ -33,7 +33,7 @@ const emptyText = computed(() => {
   if (!props.taskId || props.taskId <= 0) {
     return '请输入任务 ID'
   }
-  return '该任务暂无回放事件'
+  return '该任务暂无回放事件（仅产生审批动作的异常任务有回放快照）'
 })
 
 let playTimer: number | undefined

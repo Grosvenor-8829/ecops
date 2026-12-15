@@ -10,6 +10,17 @@ const breadcrumbs = computed(() =>
     .filter((item) => item.meta.title)
     .map((item) => ({ path: item.path, title: item.meta.title as string })),
 )
+
+/** 子页面（时间线、异常详情等）高亮对应一级菜单 */
+const activeMenu = computed(() => {
+  if (route.path.startsWith('/admin/tasks')) {
+    return '/admin/tasks'
+  }
+  if (route.path.startsWith('/admin/anomalies')) {
+    return '/admin/anomalies'
+  }
+  return route.path
+})
 </script>
 
 <template>
@@ -17,7 +28,7 @@ const breadcrumbs = computed(() =>
     <aside class="admin-aside">
       <div class="admin-logo">ECops 运营后台</div>
       <el-menu
-        :default-active="route.path"
+        :default-active="activeMenu"
         router
         background-color="#304156"
         text-color="#bfcbd9"
@@ -27,8 +38,9 @@ const breadcrumbs = computed(() =>
         <el-menu-item index="/admin/products">商品管理</el-menu-item>
         <el-menu-item index="/admin/categories">分类管理</el-menu-item>
         <el-menu-item index="/admin/stocks">库存管理</el-menu-item>
+        <el-menu-item index="/admin/orders">订单管理</el-menu-item>
         <el-menu-item index="/admin/anomalies">异常订单</el-menu-item>
-        <el-menu-item index="/admin/tasks/timeline">Agent 任务</el-menu-item>
+        <el-menu-item index="/admin/tasks">Agent 任务</el-menu-item>
         <el-menu-item index="/admin/approvals">审批中心</el-menu-item>
         <el-menu-item index="/admin/replay">回放</el-menu-item>
       </el-menu>
