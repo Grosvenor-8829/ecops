@@ -7,8 +7,10 @@ import {
   getAdminOrderDetail,
   pageAdminOrders,
   shipAdminOrder,
+  simulateDeductFailAdminOrder,
 } from '../../api/order'
 import type { OrderDetailVO, OrderVO } from '../../api/order'
+import { useAuthStore } from '../../stores/auth'
 
 type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 
@@ -48,6 +50,7 @@ const ANOMALY_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
 }
 
 const router = useRouter()
+const authStore = useAuthStore()
 
 const orderNo = ref('')
 const statusFilter = ref<number>(ALL_STATUS)
@@ -183,6 +186,34 @@ async function handleCancel(row: OrderVO) {
 function goAnomaly(anomalyId: number) {
   detailVisible.value = false
   router.push(`/admin/anomalies/${anomalyId}`)
+}
+
+async function handleSimulateDeductFail(row: OrderVO) {
+  try {
+    await ElMessageBox.confirm(
+      `确认对订单「${row.orderNo}」模拟“支付成功但库存扣减失败”并触发 E1 吗？`,
+      '模拟扣减失败确认',
+      {
+        type: 'warning',
+        confirmButtonText: '确认模拟',
+        cancelButtonText: '取消',
+      },
+    )
+  } catch {
+    return
+  }
+  actionLoadingId.value = row.id
+  try {
+    const updated = await simulateDeductFailAdminOrder(row.id)
+    detail.value = updated
+    ElMessage.success('已模拟库存扣减失败并生成 E1 异常')
+    await loadOrders()
+    refreshDetailIfOpen(row.id)
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '模拟扣减失败操作失败')
+  } finally {
+    actionLoadingId.value = null
+  }
 }
 
 function formatTime(value: string | null) {
@@ -381,6 +412,14 @@ onMounted(loadOrders)
 
     <template #footer>
       <el-button @click="detailVisible = false">关闭</el-button>
+      <el-button
+        v-if="detail && detail.status === 10 && authStore.isStaff"
+        type="warning"
+        :loading="actionLoadingId === detail.id"
+        @click="handleSimulateDeductFail(detail)"
+      >
+        模拟扣减失败(E1)
+      </el-button>
       <el-button
         v-if="detail && detail.status === 20"
         type="success"

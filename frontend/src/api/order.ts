@@ -122,3 +122,11 @@ export function cancelAdminOrder(id: number): Promise<OrderDetailVO> {
     method: 'post',
   })
 }
+
+/** 后台模拟库存扣减失败（仅 ADMIN/OPERATOR） */
+export function simulateDeductFailAdminOrder(id: number): Promise<OrderDetailVO> {
+  return request<OrderDetailVO>({
+    url: `/admin/orders/${id}/simulate-deduct-fail`,
+    method: 'post',
+  })
+}

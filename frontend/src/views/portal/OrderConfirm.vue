@@ -1,87 +1,165 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { createOrder } from '../../api/order'
+import { createPortalOrder, getPortalProductDetail } from '../../api/portal'
+import type { PortalProductDetailVO, PortalSkuVO } from '../../api/portal'
 
-/**
- * 本切片没有商品查询接口，商品信息使用固定演示数据；
- * 提交时只传 skuId/quantity/addressId，真实单价由后端 sku 表决定。
- */
-const product = {
-  skuId: 1001,
-  name: '演示商品',
-  price: 99.0,
+const route = useRoute()
+const router = useRouter()
+
+const detail = ref<PortalProductDetailVO | null>(null)
+const sku = ref<PortalSkuVO | null>(null)
+const loading = ref(false)
+const submitting = ref(false)
+const quantity = ref(1)
+
+const form = reactive({
+  receiverName: '',
+  receiverPhone: '',
+  receiverAddress: '',
+})
+
+const totalAmount = computed(() => {
+  if (!sku.value) {
+    return '0.00'
+  }
+  return (Number(sku.value.price) * quantity.value).toFixed(2)
+})
+
+async function loadProduct() {
+  const spuId = Number(route.query.spuId)
+  const skuId = Number(route.query.skuId)
+  const queryQuantity = Number(route.query.quantity)
+  if (!Number.isInteger(spuId) || spuId <= 0 || !Number.isInteger(skuId) || skuId <= 0) {
+    ElMessage.error('缺少商品规格信息，请重新选择商品')
+    return
+  }
+  if (Number.isInteger(queryQuantity) && queryQuantity > 0) {
+    quantity.value = Math.min(queryQuantity, 99)
+  }
+  loading.value = true
+  try {
+    detail.value = await getPortalProductDetail(spuId)
+    sku.value = detail.value.skus.find((item) => item.id === skuId) ?? null
+    if (!sku.value) {
+      ElMessage.error('所选规格已下架，请重新选择')
+    }
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载商品信息失败')
+  } finally {
+    loading.value = false
+  }
 }
 
-/** 收货地址 ID：本切片契约必填，页面暂不提供地址选择 */
-const DEMO_ADDRESS_ID = 1
-
-const quantity = ref(1)
-const submitting = ref(false)
-/** 提交成功后锁定按钮，防止演示时重复下单（后端幂等控制不在本切片范围） */
-const submitted = ref(false)
-
-const totalAmount = computed(() => (product.price * quantity.value).toFixed(2))
-
 async function submitOrder() {
-  if (submitting.value || submitted.value) {
+  if (!detail.value || !sku.value) {
+    return
+  }
+  const receiverName = form.receiverName.trim()
+  const receiverPhone = form.receiverPhone.trim()
+  const receiverAddress = form.receiverAddress.trim()
+  if (!receiverName) {
+    ElMessage.warning('请输入收货人姓名')
+    return
+  }
+  if (!/^1[3-9]\d{9}$/.test(receiverPhone)) {
+    ElMessage.warning('请输入正确的 11 位手机号')
+    return
+  }
+  if (!receiverAddress) {
+    ElMessage.warning('请输入收货地址')
     return
   }
   submitting.value = true
   try {
-    const orderId = await createOrder({
-      skuId: product.skuId,
+    const orderId = await createPortalOrder({
+      skuId: sku.value.id,
       quantity: quantity.value,
-      addressId: DEMO_ADDRESS_ID,
+      receiverName,
+      receiverPhone,
+      receiverAddress,
     })
-    submitted.value = true
     ElMessage.success(`下单成功，订单ID：${orderId}`)
+    router.replace('/portal/orders')
   } catch (error) {
-    const message = error instanceof Error ? error.message : '下单失败，请稍后重试'
-    ElMessage.error(message)
+    ElMessage.error(error instanceof Error ? error.message : '下单失败，请稍后重试')
   } finally {
     submitting.value = false
   }
 }
+
+function formatPrice(value: number) {
+  return `¥${Number(value).toFixed(2)}`
+}
+
+onMounted(loadProduct)
 </script>
 
 <template>
-  <div class="order-confirm">
-    <el-card class="product-card" shadow="never">
-      <div class="product-image" aria-hidden="true">商品图</div>
-      <div class="product-info">
-        <h3 class="product-name">{{ product.name }}</h3>
-        <p class="product-sku">SKU：{{ product.skuId }}（演示数据）</p>
-        <p class="product-price">¥{{ product.price.toFixed(2) }}</p>
-        <div class="quantity-row">
-          <span class="quantity-label">购买数量</span>
-          <el-input-number v-model="quantity" :min="1" :max="99" size="large" />
+  <div v-loading="loading" class="order-confirm">
+    <template v-if="detail && sku">
+      <el-card class="product-card" shadow="never">
+        <div class="product-image">{{ detail.coverPlaceholder || '商品' }}</div>
+        <div class="product-info">
+          <h3 class="product-name">{{ detail.spuName }}</h3>
+          <p class="product-sku">{{ sku.skuName }} / {{ sku.specName || '默认规格' }}</p>
+          <p class="product-price">{{ formatPrice(sku.price) }}</p>
+          <div class="quantity-row">
+            <span class="quantity-label">购买数量</span>
+            <el-input-number v-model="quantity" :min="1" :max="99" size="large" />
+          </div>
         </div>
-      </div>
-    </el-card>
+      </el-card>
 
-    <div class="settlement-bar">
-      <div class="settlement-summary">
-        合计
-        <span class="settlement-amount">¥{{ totalAmount }}</span>
+      <el-card class="address-card" shadow="never">
+        <template #header>
+          <span class="section-title">收货信息</span>
+        </template>
+        <el-form label-position="top">
+          <el-form-item label="收货人" required>
+            <el-input v-model="form.receiverName" maxlength="50" placeholder="请输入收货人姓名" />
+          </el-form-item>
+          <el-form-item label="手机号" required>
+            <el-input v-model="form.receiverPhone" maxlength="20" placeholder="请输入 11 位手机号" />
+          </el-form-item>
+          <el-form-item label="收货地址" required>
+            <el-input
+              v-model="form.receiverAddress"
+              type="textarea"
+              :rows="2"
+              maxlength="255"
+              placeholder="请输入详细收货地址"
+            />
+          </el-form-item>
+        </el-form>
+      </el-card>
+
+      <div class="settlement-bar">
+        <div class="settlement-summary">
+          合计
+          <span class="settlement-amount">¥{{ totalAmount }}</span>
+        </div>
+        <el-button
+          class="settlement-submit"
+          type="primary"
+          size="large"
+          :loading="submitting"
+          @click="submitOrder"
+        >
+          提交订单
+        </el-button>
       </div>
-      <el-button
-        class="settlement-submit"
-        type="primary"
-        size="large"
-        :loading="submitting"
-        :disabled="submitted"
-        @click="submitOrder"
-      >
-        {{ submitted ? '已提交' : '提交订单' }}
-      </el-button>
-    </div>
+    </template>
+
+    <el-empty v-else-if="!loading" description="商品信息不可用，请重新选择商品">
+      <el-button type="primary" @click="router.push('/portal')">返回商城</el-button>
+    </el-empty>
   </div>
 </template>
 
 <style scoped>
 .order-confirm {
-  /* 与 Portal 电商橙主色保持一致 */
   --el-color-primary: #ff5000;
   --el-color-primary-light-3: #ff7a33;
   --el-color-primary-light-5: #ffa366;
@@ -90,7 +168,7 @@ async function submitOrder() {
   --el-color-primary-light-9: #fff0e6;
   --el-color-primary-dark-2: #cc4000;
 
-  /* 为底部固定结算栏留出空间 */
+  min-width: 0;
   padding-bottom: 88px;
 }
 
@@ -104,16 +182,21 @@ async function submitOrder() {
 }
 
 .product-image {
-  flex: 0 0 160px;
-  width: 160px;
-  height: 160px;
+  flex: 0 0 140px;
+  width: 140px;
+  height: 140px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  background: #f5f7fa;
-  font-size: 14px;
-  color: #c0c4cc;
+  background: linear-gradient(135deg, #fff1e8 0%, #ffe0cc 100%);
+  font-size: 13px;
+  color: #d97a4a;
+  padding: 0 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .product-info {
@@ -138,9 +221,6 @@ async function submitOrder() {
   margin: 0;
   font-size: 12px;
   color: #909399;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .product-price {
@@ -162,7 +242,16 @@ async function submitOrder() {
   color: #606266;
 }
 
-/* 结算栏在 PC 与 H5 均固定于视口底部；PC 下宽度与 1200px 内容容器对齐 */
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.address-card {
+  margin-bottom: 16px;
+}
+
 .settlement-bar {
   position: fixed;
   right: 0;
@@ -196,13 +285,11 @@ async function submitOrder() {
   color: #ff5000;
 }
 
-/* 触控目标不小于 44px */
 .settlement-submit {
   min-width: 96px;
   min-height: 44px;
 }
 
-/* H5：商品卡片垂直排列，底部结算栏 fixed 覆盖底部 Tab 栏 */
 @media (max-width: 767px) {
   .product-card :deep(.el-card__body) {
     flex-direction: column;
@@ -211,35 +298,12 @@ async function submitOrder() {
 
   .product-image {
     width: 100%;
-    height: 200px;
+    height: 180px;
     flex: none;
-  }
-
-  .product-info {
-    gap: 6px;
   }
 
   .quantity-row {
     margin-top: 8px;
-  }
-
-  .quantity-row :deep(.el-input-number) {
-    width: 200px;
-  }
-
-  /* 数量加减按钮触控目标 44x44 */
-  .quantity-row :deep(.el-input-number__decrease),
-  .quantity-row :deep(.el-input-number__increase) {
-    top: 0;
-    bottom: 0;
-    width: 44px;
-    height: auto;
-  }
-
-  .quantity-row :deep(.el-input-number .el-input__wrapper) {
-    min-height: 44px;
-    padding-left: 44px;
-    padding-right: 44px;
   }
 
   .settlement-bar {

@@ -1,20 +1,49 @@
 <script setup lang="ts">
-import { useRoute } from 'vue-router'
+import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+
+const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
+
+watch(
+  () => route.query.keyword,
+  (value) => {
+    keyword.value = typeof value === 'string' ? value : ''
+  },
+)
+
+function submitSearch() {
+  const kw = keyword.value.trim()
+  router.push({ path: '/portal', query: kw ? { keyword: kw } : {} })
+}
+
+function handleLogout() {
+  authStore.logout()
+  router.push('/portal')
+}
 </script>
 
 <template>
   <div class="portal-layout">
-    <!-- 顶部导航：PC 为通栏（Logo + 搜索框 + 购物车/个人中心），H5 为吸顶精简导航 -->
+    <!-- 顶部导航：PC 为通栏（Logo + 搜索框 + 订单/优惠券/用户），H5 为吸顶精简导航 -->
     <header class="portal-header">
       <div class="header-inner">
         <router-link to="/portal" class="logo">ECops 商城</router-link>
 
         <!-- PC 搜索框 -->
         <div class="search-box">
-          <input type="text" placeholder="搜索商品" aria-label="搜索商品" />
-          <button class="search-submit" type="button" aria-label="搜索">
+          <input
+            v-model="keyword"
+            type="text"
+            placeholder="搜索商品"
+            aria-label="搜索商品"
+            @keyup.enter="submitSearch"
+          />
+          <button class="search-submit" type="button" aria-label="搜索" @click="submitSearch">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
               <circle cx="11" cy="11" r="7" />
               <path d="m20 20-3.6-3.6" />
@@ -23,7 +52,7 @@ const route = useRoute()
         </div>
 
         <!-- H5 搜索折叠为放大镜图标 -->
-        <button class="search-trigger" type="button" aria-label="搜索">
+        <button class="search-trigger" type="button" aria-label="搜索" @click="submitSearch">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="11" cy="11" r="7" />
             <path d="m20 20-3.6-3.6" />
@@ -31,26 +60,25 @@ const route = useRoute()
         </button>
 
         <nav class="header-actions">
-          <button class="header-action" type="button" title="购物车">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M2.5 3h2.2l2.2 11.2a1 1 0 0 0 1 .8h9.5a1 1 0 0 0 1-.8L20 7H6.2" />
-              <circle cx="9.5" cy="20" r="1.4" />
-              <circle cx="18" cy="20" r="1.4" />
-            </svg>
-            <span>购物车</span>
-          </button>
-          <button class="header-action" type="button" title="个人中心">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <circle cx="12" cy="8" r="4" />
-              <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
-            </svg>
-            <span>个人中心</span>
-          </button>
+          <router-link class="header-action" to="/portal">首页</router-link>
+          <router-link class="header-action" to="/portal/orders">我的订单</router-link>
+          <router-link class="header-action" to="/portal/coupons">我的优惠券</router-link>
+          <template v-if="authStore.isLoggedIn">
+            <span class="header-user">
+              {{ authStore.user?.nickname || authStore.user?.username }}
+            </span>
+            <router-link v-if="authStore.isStaff" class="header-action" to="/admin">运营后台</router-link>
+            <button class="header-action" type="button" @click="handleLogout">退出</button>
+          </template>
+          <template v-else>
+            <router-link class="header-action" to="/login">登录</router-link>
+            <router-link class="header-action" to="/register">注册</router-link>
+          </template>
         </nav>
       </div>
     </header>
 
-    <!-- 主内容区：通栏背景 + 定宽容器，后续放筛选条与商品列表 -->
+    <!-- 主内容区：通栏背景 + 定宽容器 -->
     <main class="portal-main">
       <div class="portal-container">
         <router-view />
@@ -71,31 +99,48 @@ const route = useRoute()
         <span>首页</span>
       </router-link>
 
-      <button class="tab" type="button" title="分类（后续切片实现）">
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <rect x="4" y="4" width="6.5" height="6.5" rx="1" />
-          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1" />
-          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1" />
-          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1" />
-        </svg>
-        <span>分类</span>
-      </button>
-
-      <button class="tab" type="button" title="购物车（后续切片实现）">
+      <router-link
+        to="/portal/orders"
+        class="tab"
+        :class="{ 'is-active': route.path.startsWith('/portal/orders') }"
+      >
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M2.5 3h2.2l2.2 11.2a1 1 0 0 0 1 .8h9.5a1 1 0 0 0 1-.8L20 7H6.2" />
-          <circle cx="9.5" cy="20" r="1.4" />
-          <circle cx="18" cy="20" r="1.4" />
+          <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3z" />
+          <path d="M9 8h6M9 12h6" />
         </svg>
-        <span>购物车</span>
-      </button>
+        <span>订单</span>
+      </router-link>
 
-      <button class="tab" type="button" title="我的（后续切片实现）">
+      <router-link
+        to="/portal/coupons"
+        class="tab"
+        :class="{ 'is-active': route.path.startsWith('/portal/coupons') }"
+      >
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7z" />
+          <path d="M12 8v8" stroke-dasharray="2 2" />
+        </svg>
+        <span>优惠券</span>
+      </router-link>
+
+      <router-link
+        v-if="!authStore.isLoggedIn"
+        to="/login"
+        class="tab"
+        :class="{ 'is-active': route.path === '/login' }"
+      >
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="8" r="4" />
           <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
         </svg>
-        <span>我的</span>
+        <span>登录</span>
+      </router-link>
+      <button v-else class="tab" type="button" @click="handleLogout">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
+        </svg>
+        <span>退出</span>
       </button>
     </nav>
   </div>
@@ -197,7 +242,7 @@ const route = useRoute()
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 18px;
   margin-left: auto;
 }
 
@@ -210,16 +255,28 @@ const route = useRoute()
   background: transparent;
   font-size: 14px;
   color: #303133;
+  text-decoration: none;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .header-action:hover {
   color: #ff5000;
 }
 
+.header-user {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #909399;
+}
+
 /* ---------- 主内容区：通栏背景 + 定宽容器 ---------- */
 .portal-main {
   flex: 1;
+  min-width: 0;
   background: #fff;
 }
 
@@ -270,7 +327,7 @@ const route = useRoute()
 
   .logo {
     max-width: 55vw;
-    padding: 12px 0; /* 保证 Logo 链接点击高度不小于 44px */
+    padding: 12px 0;
     font-size: 17px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -288,7 +345,7 @@ const route = useRoute()
     margin-left: auto;
   }
 
-  /* H5 已有底部 Tab 栏承载购物车/我的入口，顶部右侧图标隐藏，避免冗余 */
+  /* H5 已有底部 Tab 栏承载订单/优惠券/我的入口，顶部右侧隐藏 */
   .header-actions {
     display: none;
   }

@@ -1,8 +1,22 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAuthStore } from '../stores/auth'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/portal' },
+  {
+    path: '/login',
+    name: 'Login',
+    component: () => import('../views/auth/LoginView.vue'),
+    meta: { title: '登录', guestOnly: true },
+  },
+  {
+    path: '/register',
+    name: 'Register',
+    component: () => import('../views/auth/RegisterView.vue'),
+    meta: { title: '注册', guestOnly: true },
+  },
   {
     path: '/portal',
     component: () => import('../layout/PortalLayout.vue'),
@@ -11,20 +25,38 @@ const routes: RouteRecordRaw[] = [
         path: '',
         name: 'PortalHome',
         component: () => import('../views/portal/HomeView.vue'),
-        meta: { title: '门户首页' },
+        meta: { title: '商城首页' },
+      },
+      {
+        path: 'products/:spuId',
+        name: 'PortalProductDetail',
+        component: () => import('../views/portal/ProductDetail.vue'),
+        meta: { title: '商品详情' },
       },
       {
         path: 'order/confirm',
         name: 'PortalOrderConfirm',
         component: () => import('../views/portal/OrderConfirm.vue'),
-        meta: { title: '确认订单' },
+        meta: { title: '确认订单', requiresAuth: true },
+      },
+      {
+        path: 'orders',
+        name: 'PortalMyOrders',
+        component: () => import('../views/portal/MyOrders.vue'),
+        meta: { title: '我的订单', requiresAuth: true },
+      },
+      {
+        path: 'coupons',
+        name: 'PortalMyCoupons',
+        component: () => import('../views/portal/MyCoupons.vue'),
+        meta: { title: '我的优惠券', requiresAuth: true },
       },
     ],
   },
   {
     path: '/admin',
     component: () => import('../layout/AdminLayout.vue'),
-    meta: { title: '运营后台' },
+    meta: { title: '运营后台', requiresAuth: true, roles: ['ADMIN', 'OPERATOR'] },
     children: [
       {
         path: '',
@@ -92,6 +124,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/agent/TaskTimeline.vue'),
         meta: { title: '回放' },
       },
+      {
+        path: 'users',
+        name: 'AdminUserList',
+        component: () => import('../views/admin/UserList.vue'),
+        meta: { title: '用户权限', roles: ['ADMIN'] },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/portal' },
@@ -100,6 +138,37 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+})
+
+router.beforeEach(async (to) => {
+  const authStore = useAuthStore()
+  if (authStore.token) {
+    await authStore.ensureLoaded()
+  }
+  const logged = authStore.isLoggedIn
+
+  if (to.meta.guestOnly) {
+    return logged ? authStore.homePath : true
+  }
+
+  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
+  if (requiresAuth && !logged) {
+    ElMessage.warning('请先登录')
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  if (logged) {
+    const role = authStore.roleCode
+    const allowed = to.matched.every((record) => {
+      const roles = record.meta.roles as string[] | undefined
+      return !roles || roles.includes(role)
+    })
+    if (!allowed) {
+      ElMessage.error('无权限访问')
+      return authStore.homePath
+    }
+  }
+  return true
 })
 
 export default router

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
 
 /** 由路由 meta.title 生成面包屑，未配置 title 的路由不展示 */
 const breadcrumbs = computed(() =>
@@ -21,6 +24,16 @@ const activeMenu = computed(() => {
   }
   return route.path
 })
+
+/** 后台菜单完全由 /api/auth/menus 按当前角色返回 */
+const displayMenus = computed(() =>
+  authStore.menus.filter((menu) => menu.menuType === 2 && Boolean(menu.path)),
+)
+
+function handleLogout() {
+  authStore.logout()
+  router.replace('/login')
+}
 </script>
 
 <template>
@@ -34,15 +47,13 @@ const activeMenu = computed(() => {
         text-color="#bfcbd9"
         active-text-color="#409eff"
       >
-        <el-menu-item index="/admin">工作台</el-menu-item>
-        <el-menu-item index="/admin/products">商品管理</el-menu-item>
-        <el-menu-item index="/admin/categories">分类管理</el-menu-item>
-        <el-menu-item index="/admin/stocks">库存管理</el-menu-item>
-        <el-menu-item index="/admin/orders">订单管理</el-menu-item>
-        <el-menu-item index="/admin/anomalies">异常订单</el-menu-item>
-        <el-menu-item index="/admin/tasks">Agent 任务</el-menu-item>
-        <el-menu-item index="/admin/approvals">审批中心</el-menu-item>
-        <el-menu-item index="/admin/replay">回放</el-menu-item>
+        <el-menu-item
+          v-for="menu in displayMenus"
+          :key="menu.id"
+          :index="menu.path ?? ''"
+        >
+          {{ menu.menuName }}
+        </el-menu-item>
       </el-menu>
     </aside>
 
@@ -57,6 +68,16 @@ const activeMenu = computed(() => {
             <router-link v-else :to="item.path">{{ item.title }}</router-link>
           </el-breadcrumb-item>
         </el-breadcrumb>
+
+        <div class="admin-user">
+          <span class="admin-user-name">
+            {{ authStore.user?.nickname || authStore.user?.username || '未登录' }}
+          </span>
+          <el-tag v-if="authStore.roleCode" size="small" type="info">
+            {{ authStore.roleCode }}
+          </el-tag>
+          <el-button link type="primary" @click="handleLogout">退出登录</el-button>
+        </div>
       </header>
 
       <main class="admin-main">
@@ -109,10 +130,28 @@ const activeMenu = computed(() => {
   z-index: 10;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   height: 60px;
   padding: 0 20px;
   background: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.admin-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.admin-user-name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: #606266;
 }
 
 .admin-main {
