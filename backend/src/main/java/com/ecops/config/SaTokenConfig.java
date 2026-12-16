@@ -23,7 +23,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
             "/api/common/health",
             "/api/callback/alipay/notify",
             "/api/portal/products",
-            "/api/portal/products/**"
+            "/api/portal/products/**",
+            "/api/portal/categories"
     };
 
     @Override

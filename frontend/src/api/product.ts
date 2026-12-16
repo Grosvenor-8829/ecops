@@ -53,6 +53,12 @@ export interface SpuPayload {
   coverPlaceholder?: string
 }
 
+/** SKU 规格属性 */
+export interface SkuSpecAttr {
+  name: string
+  value: string
+}
+
 /** SKU 视图对象 */
 export interface SkuVO {
   id: number
@@ -61,6 +67,7 @@ export interface SkuVO {
   skuCode: string
   skuName: string
   specName: string | null
+  specAttrs: SkuSpecAttr[] | null
   price: number
   status: number
   createdAt: string
@@ -80,6 +87,7 @@ export interface SkuPayload {
   skuCode: string
   skuName: string
   specName?: string
+  specAttrs?: SkuSpecAttr[]
   price: number
   status?: number
 }

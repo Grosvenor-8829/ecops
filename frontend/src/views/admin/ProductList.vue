@@ -17,6 +17,7 @@ import {
 import type {
   CategoryVO,
   SkuPayload,
+  SkuSpecAttr,
   SkuVO,
   SpuPayload,
   SpuVO,
@@ -60,6 +61,7 @@ const skuForm = reactive({
   skuCode: '',
   skuName: '',
   specName: '',
+  specAttrs: [] as SkuSpecAttr[],
   price: 0,
   status: 0,
 })
@@ -233,6 +235,7 @@ function openCreateSku(spu: SpuVO) {
   skuForm.skuCode = ''
   skuForm.skuName = ''
   skuForm.specName = ''
+  skuForm.specAttrs = []
   skuForm.price = 0
   skuForm.status = 0
   skuDialogVisible.value = true
@@ -245,9 +248,32 @@ function openEditSku(sku: SkuVO) {
   skuForm.skuCode = sku.skuCode
   skuForm.skuName = sku.skuName
   skuForm.specName = sku.specName ?? ''
+  skuForm.specAttrs = (sku.specAttrs ?? []).map((attr) => ({
+    name: attr.name,
+    value: attr.value,
+  }))
   skuForm.price = Number(sku.price)
   skuForm.status = sku.status
   skuDialogVisible.value = true
+}
+
+function addSpecAttr() {
+  if (skuForm.specAttrs.length >= 10) {
+    ElMessage.warning('规格属性最多 10 项')
+    return
+  }
+  skuForm.specAttrs.push({ name: '', value: '' })
+}
+
+function removeSpecAttr(index: number) {
+  skuForm.specAttrs.splice(index, 1)
+}
+
+function formatSpecAttrs(specAttrs: SkuSpecAttr[] | null | undefined) {
+  if (!specAttrs || !specAttrs.length) {
+    return '-'
+  }
+  return specAttrs.map((attr) => `${attr.name}：${attr.value}`).join(' / ')
 }
 
 async function submitSku() {
@@ -264,11 +290,35 @@ async function submitSku() {
     ElMessage.warning('请输入 SKU 名称')
     return
   }
+  const specAttrs: SkuSpecAttr[] = []
+  const seenNames = new Set<string>()
+  for (const attr of skuForm.specAttrs) {
+    const name = attr.name.trim()
+    const value = attr.value.trim()
+    if (!name && !value) {
+      continue
+    }
+    if (!name) {
+      ElMessage.warning('请填写规格属性名称')
+      return
+    }
+    if (!value) {
+      ElMessage.warning(`请填写规格属性「${name}」的值`)
+      return
+    }
+    if (seenNames.has(name)) {
+      ElMessage.warning(`规格属性名称不能重复：${name}`)
+      return
+    }
+    seenNames.add(name)
+    specAttrs.push({ name, value })
+  }
   const payload: SkuPayload = {
     spuId: skuSpuId.value,
     skuCode,
     skuName,
     specName: skuForm.specName.trim(),
+    specAttrs,
     price: skuForm.price,
     status: skuForm.status,
   }
@@ -387,6 +437,11 @@ onMounted(() => {
               <el-table-column prop="skuCode" label="SKU 编码" width="130" />
               <el-table-column prop="skuName" label="SKU 名称" min-width="190" />
               <el-table-column prop="specName" label="规格" width="100" />
+              <el-table-column label="规格属性" min-width="240">
+                <template #default="{ row: sku }">
+                  <span class="spec-attr-summary">{{ formatSpecAttrs(sku.specAttrs) }}</span>
+                </template>
+              </el-table-column>
               <el-table-column label="价格" width="100">
                 <template #default="{ row: sku }">{{ formatPrice(sku.price) }}</template>
               </el-table-column>
@@ -497,7 +552,7 @@ onMounted(() => {
   <el-dialog
     v-model="skuDialogVisible"
     :title="editingSkuId === null ? '新增 SKU' : '编辑 SKU'"
-    width="520px"
+    width="620px"
   >
     <el-form label-width="100px">
       <el-form-item label="所属商品">
@@ -511,6 +566,35 @@ onMounted(() => {
       </el-form-item>
       <el-form-item label="规格名称">
         <el-input v-model="skuForm.specName" maxlength="100" placeholder="如 标准版/尊享版" />
+      </el-form-item>
+      <el-form-item label="规格属性">
+        <div class="spec-attr-editor">
+          <div v-for="(attr, index) in skuForm.specAttrs" :key="index" class="spec-attr-row">
+            <el-input
+              v-model="attr.name"
+              maxlength="30"
+              placeholder="属性名，如 颜色"
+              class="spec-attr-name"
+            />
+            <el-input
+              v-model="attr.value"
+              maxlength="100"
+              placeholder="属性值，如 曜石黑"
+              class="spec-attr-value"
+            />
+            <el-button link type="danger" @click="removeSpecAttr(index)">删除</el-button>
+          </div>
+          <el-button
+            v-if="skuForm.specAttrs.length < 10"
+            size="small"
+            @click="addSpecAttr"
+          >
+            + 添加属性
+          </el-button>
+          <div class="spec-attr-tip">
+            最多 10 项，属性名不可重复；用于前台商品详情展示规格亮点与参数。
+          </div>
+        </div>
       </el-form-item>
       <el-form-item label="价格" required>
         <el-input-number
@@ -576,5 +660,38 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.spec-attr-summary {
+  font-size: 12px;
+  color: #606266;
+  word-break: break-word;
+}
+
+.spec-attr-editor {
+  width: 100%;
+}
+
+.spec-attr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.spec-attr-name {
+  flex: 0 0 150px;
+}
+
+.spec-attr-value {
+  flex: 1;
+  min-width: 0;
+}
+
+.spec-attr-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #909399;
 }
 </style>

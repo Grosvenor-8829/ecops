@@ -65,6 +65,7 @@ CREATE TABLE sku
     sku_code   VARCHAR(64)    NOT NULL COMMENT 'SKU 编码',
     sku_name   VARCHAR(100)   NOT NULL COMMENT 'SKU 名称',
     spec_name  VARCHAR(100)   DEFAULT NULL COMMENT '规格名称，如 颜色/容量',
+    spec_attrs TEXT           DEFAULT NULL COMMENT '规格属性JSON数组，如[{"name":"颜色","value":"曜石黑"}]',
     price      DECIMAL(12, 2) NOT NULL COMMENT '商品单价',
     status     TINYINT        NOT NULL DEFAULT 0 COMMENT '状态：0下架 1上架',
     created_at DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -295,6 +296,28 @@ CREATE TABLE user_coupon
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_general_ci COMMENT ='用户优惠券表';
+
+-- ---------------------------------------------------------------------
+-- 用户收货地址表（个人中心地址簿，下单时快照写入 order.receiver_*）
+-- ---------------------------------------------------------------------
+CREATE TABLE user_address
+(
+    id               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id          BIGINT       NOT NULL COMMENT '用户ID（逻辑外键 -> sys_user.id）',
+    receiver_name    VARCHAR(50)  NOT NULL COMMENT '收货人姓名',
+    receiver_phone   VARCHAR(20)  NOT NULL COMMENT '收货人手机号',
+    receiver_address VARCHAR(255) NOT NULL COMMENT '收货地址',
+    is_default       TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否默认地址：1是 0否',
+    created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    created_by       BIGINT       DEFAULT NULL COMMENT '创建人',
+    updated_by       BIGINT       DEFAULT NULL COMMENT '更新人',
+    is_deleted       TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否删除：1是 0否',
+    PRIMARY KEY (id),
+    KEY idx_user_address_user_id (user_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='用户收货地址表';
 
 -- ---------------------------------------------------------------------
 -- 操作日志表（最小字段集，至少保留 created_at）

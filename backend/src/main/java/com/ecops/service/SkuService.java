@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ecops.common.exception.ResourceNotFoundException;
 import com.ecops.common.result.PageResult;
 import com.ecops.dto.SkuRequest;
+import com.ecops.dto.SkuSpecAttrVO;
 import com.ecops.dto.SkuVO;
 import com.ecops.entity.Sku;
 import com.ecops.entity.Spu;
@@ -12,11 +13,16 @@ import com.ecops.entity.Stock;
 import com.ecops.mapper.SkuMapper;
 import com.ecops.mapper.SpuMapper;
 import com.ecops.mapper.StockMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,15 +38,24 @@ public class SkuService {
     private static final int SKU_CODE_MAX_LENGTH = 64;
     private static final int SKU_NAME_MAX_LENGTH = 100;
     private static final int SPEC_NAME_MAX_LENGTH = 100;
+    private static final int SPEC_ATTRS_MAX_COUNT = 10;
+    private static final int SPEC_ATTR_NAME_MAX_LENGTH = 30;
+    private static final int SPEC_ATTR_VALUE_MAX_LENGTH = 100;
+    private static final int SPEC_ATTRS_JSON_MAX_LENGTH = 4000;
 
     private final SkuMapper skuMapper;
     private final SpuMapper spuMapper;
     private final StockMapper stockMapper;
+    private final ObjectMapper objectMapper;
 
-    public SkuService(SkuMapper skuMapper, SpuMapper spuMapper, StockMapper stockMapper) {
+    public SkuService(SkuMapper skuMapper,
+                      SpuMapper spuMapper,
+                      StockMapper stockMapper,
+                      ObjectMapper objectMapper) {
         this.skuMapper = skuMapper;
         this.spuMapper = spuMapper;
         this.stockMapper = stockMapper;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -89,6 +104,7 @@ public class SkuService {
         sku.setSkuCode(skuCode);
         sku.setSkuName(skuName);
         sku.setSpecName(specName);
+        sku.setSpecAttrs(serializeSpecAttrs(request.getSpecAttrs()));
         sku.setPrice(price);
         sku.setStatus(status);
         sku.setIsDeleted(0);
@@ -127,6 +143,9 @@ public class SkuService {
         }
         if (request.getSpecName() != null) {
             sku.setSpecName(checkLength(request.getSpecName(), SPEC_NAME_MAX_LENGTH, "规格名称"));
+        }
+        if (request.getSpecAttrs() != null) {
+            sku.setSpecAttrs(serializeSpecAttrs(request.getSpecAttrs()));
         }
         if (request.getPrice() != null) {
             sku.setPrice(requirePrice(request.getPrice()));
@@ -232,6 +251,64 @@ public class SkuService {
         }
     }
 
+    private String serializeSpecAttrs(List<SkuSpecAttrVO> attrs) {
+        List<SkuSpecAttrVO> normalized = new ArrayList<>();
+        if (attrs != null) {
+            if (attrs.size() > SPEC_ATTRS_MAX_COUNT) {
+                throw new IllegalArgumentException("规格属性数量不能超过" + SPEC_ATTRS_MAX_COUNT);
+            }
+            Set<String> names = new HashSet<>();
+            for (SkuSpecAttrVO attr : attrs) {
+                if (attr == null) {
+                    continue;
+                }
+                String name = attr.getName() == null ? "" : attr.getName().trim();
+                String value = attr.getValue() == null ? "" : attr.getValue().trim();
+                if (name.isEmpty()) {
+                    throw new IllegalArgumentException("规格属性名称不能为空");
+                }
+                if (value.isEmpty()) {
+                    throw new IllegalArgumentException("规格属性值不能为空");
+                }
+                if (name.length() > SPEC_ATTR_NAME_MAX_LENGTH) {
+                    throw new IllegalArgumentException("规格属性名称长度不能超过" + SPEC_ATTR_NAME_MAX_LENGTH);
+                }
+                if (value.length() > SPEC_ATTR_VALUE_MAX_LENGTH) {
+                    throw new IllegalArgumentException("规格属性值长度不能超过" + SPEC_ATTR_VALUE_MAX_LENGTH);
+                }
+                if (!names.add(name)) {
+                    throw new IllegalArgumentException("规格属性名称不能重复：" + name);
+                }
+                SkuSpecAttrVO item = new SkuSpecAttrVO();
+                item.setName(name);
+                item.setValue(value);
+                normalized.add(item);
+            }
+        }
+        try {
+            String json = objectMapper.writeValueAsString(normalized);
+            if (json.length() > SPEC_ATTRS_JSON_MAX_LENGTH) {
+                throw new IllegalArgumentException("规格属性内容过长");
+            }
+            return json;
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("规格属性数据格式不正确");
+        }
+    }
+
+    private List<SkuSpecAttrVO> parseSpecAttrs(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return List.of();
+        }
+        try {
+            List<SkuSpecAttrVO> attrs = objectMapper.readValue(
+                    json, new TypeReference<List<SkuSpecAttrVO>>() { });
+            return attrs == null ? List.of() : attrs;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
     private Map<Long, String> loadSpuNames(List<Sku> skus) {
         Set<Long> spuIds = skus.stream()
                 .map(Sku::getSpuId)
@@ -254,6 +331,7 @@ public class SkuService {
         vo.setSkuCode(sku.getSkuCode());
         vo.setSkuName(sku.getSkuName());
         vo.setSpecName(sku.getSpecName());
+        vo.setSpecAttrs(parseSpecAttrs(sku.getSpecAttrs()));
         vo.setPrice(sku.getPrice());
         vo.setStatus(sku.getStatus());
         vo.setCreatedAt(sku.getCreatedAt());

@@ -1,6 +1,7 @@
 package com.ecops.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * SKU 新增/编辑请求体。
@@ -18,6 +19,9 @@ public class SkuRequest {
 
     /** 规格名称，如 颜色/容量 */
     private String specName;
+
+    /** 规格属性（新增/编辑时提交；编辑未传则保持原值） */
+    private List<SkuSpecAttrVO> specAttrs;
 
     /** 商品单价 */
     private BigDecimal price;
@@ -55,6 +59,14 @@ public class SkuRequest {
 
     public void setSpecName(String specName) {
         this.specName = specName;
+    }
+
+    public List<SkuSpecAttrVO> getSpecAttrs() {
+        return specAttrs;
+    }
+
+    public void setSpecAttrs(List<SkuSpecAttrVO> specAttrs) {
+        this.specAttrs = specAttrs;
     }
 
     public BigDecimal getPrice() {

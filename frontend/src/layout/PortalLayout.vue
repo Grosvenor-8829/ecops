@@ -64,9 +64,9 @@ function handleLogout() {
           <router-link class="header-action" to="/portal/orders">我的订单</router-link>
           <router-link class="header-action" to="/portal/coupons">我的优惠券</router-link>
           <template v-if="authStore.isLoggedIn">
-            <span class="header-user">
+            <router-link class="header-action header-user-link" to="/portal/profile">
               {{ authStore.user?.nickname || authStore.user?.username }}
-            </span>
+            </router-link>
             <router-link v-if="authStore.isStaff" class="header-action" to="/admin">运营后台</router-link>
             <button class="header-action" type="button" @click="handleLogout">退出</button>
           </template>
@@ -124,24 +124,16 @@ function handleLogout() {
       </router-link>
 
       <router-link
-        v-if="!authStore.isLoggedIn"
-        to="/login"
+        to="/portal/profile"
         class="tab"
-        :class="{ 'is-active': route.path === '/login' }"
+        :class="{ 'is-active': route.path.startsWith('/portal/profile') || route.path.startsWith('/portal/addresses') }"
       >
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="12" cy="8" r="4" />
           <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
         </svg>
-        <span>登录</span>
+        <span>我的</span>
       </router-link>
-      <button v-else class="tab" type="button" @click="handleLogout">
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
-        </svg>
-        <span>退出</span>
-      </button>
     </nav>
   </div>
 </template>
@@ -151,7 +143,7 @@ function handleLogout() {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   background: #f5f5f5;
 }
 
@@ -273,6 +265,10 @@ function handleLogout() {
   color: #909399;
 }
 
+.header-user-link:hover {
+  color: #ff5000;
+}
+
 /* ---------- 主内容区：通栏背景 + 定宽容器 ---------- */
 .portal-main {
   flex: 1;
@@ -320,29 +316,43 @@ function handleLogout() {
 /* ---------- H5 断点 ---------- */
 @media (max-width: 767px) {
   .header-inner {
-    gap: 8px;
-    height: 52px;
-    padding: 0 12px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    height: auto;
+    padding: 8px 12px;
   }
 
   .logo {
-    max-width: 55vw;
-    padding: 12px 0;
+    flex: 1;
+    max-width: none;
+    padding: 4px 0;
     font-size: 17px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  /* H5 顶部保留真实搜索输入框：全宽第二行，输入后回车或点击按钮提交 */
   .search-box {
-    display: none;
+    display: flex;
+    order: 3;
+    flex: 0 0 100%;
+    max-width: none;
+    height: 40px;
+    box-sizing: border-box;
+  }
+
+  .search-box input {
+    padding: 0 14px;
+    font-size: 16px;
+  }
+
+  .search-submit {
+    width: 48px;
   }
 
   .search-trigger {
-    display: inline-flex;
-    width: 44px;
-    height: 44px;
-    margin-left: auto;
+    display: none;
   }
 
   /* H5 已有底部 Tab 栏承载订单/优惠券/我的入口，顶部右侧隐藏 */

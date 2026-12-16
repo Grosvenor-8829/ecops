@@ -53,8 +53,10 @@ public class OrderController {
     @GetMapping("/my")
     public Result<PageResult<OrderVO>> myOrders(
             @RequestParam(defaultValue = "1") long pageNum,
-            @RequestParam(defaultValue = "10") long pageSize) {
-        return Result.success(portalOrderService.pageMyOrders(currentUserId(), pageNum, pageSize));
+            @RequestParam(defaultValue = "10") long pageSize,
+            @RequestParam(required = false) Integer status) {
+        return Result.success(portalOrderService.pageMyOrders(
+                currentUserId(), pageNum, pageSize, status));
     }
 
     private Long currentUserId() {

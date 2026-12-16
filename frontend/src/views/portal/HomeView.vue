@@ -1,41 +1,168 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { pagePortalProducts } from '../../api/portal'
-import type { PortalProductVO } from '../../api/portal'
+import { listPortalCategories, pagePortalProducts } from '../../api/portal'
+import type { PortalCategoryVO, PortalProductVO } from '../../api/portal'
 
 const route = useRoute()
 const router = useRouter()
 
-const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
+const categories = ref<PortalCategoryVO[]>([])
+const keyword = ref('')
+const selectedCategoryId = ref<number | null>(null)
 const records = ref<PortalProductVO[]>([])
 const total = ref(0)
 const pageNum = ref(1)
-const pageSize = ref(12)
+const pageSize = 12
 const loading = ref(false)
+const loadingMore = ref(false)
+const loadError = ref(false)
+const sentinelRef = ref<HTMLElement | null>(null)
 
-async function loadProducts() {
-  loading.value = true
+let observer: IntersectionObserver | null = null
+let requestSeq = 0
+
+const hasMore = computed(() => records.value.length < total.value)
+
+const heading = computed(() => {
+  if (keyword.value) {
+    return `搜索：${keyword.value}`
+  }
+  const selected = categories.value.find((item) => item.id === selectedCategoryId.value)
+  return selected ? selected.name : '精选商品'
+})
+
+function readQuery() {
+  keyword.value = typeof route.query.keyword === 'string' ? route.query.keyword.trim() : ''
+  const categoryId = Number(route.query.categoryId)
+  selectedCategoryId.value = Number.isInteger(categoryId) && categoryId > 0 ? categoryId : null
+}
+
+async function loadCategories() {
   try {
-    const result = await pagePortalProducts({
-      pageNum: pageNum.value,
-      pageSize: pageSize.value,
-      keyword: keyword.value.trim() || undefined,
-    })
-    records.value = result.records
-    total.value = result.total
+    categories.value = await listPortalCategories()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '加载商品失败')
-  } finally {
-    loading.value = false
+    ElMessage.error(error instanceof Error ? error.message : '加载分类失败')
   }
 }
 
-function handlePageChange(page: number) {
-  pageNum.value = page
-  loadProducts()
+async function fetchPage(reset: boolean) {
+  if (reset) {
+    loading.value = true
+    loadingMore.value = false
+    pageNum.value = 1
+    records.value = []
+    total.value = 0
+    loadError.value = false
+  } else {
+    loadingMore.value = true
+  }
+  const seq = ++requestSeq
+  try {
+    const result = await pagePortalProducts({
+      pageNum: pageNum.value,
+      pageSize,
+      categoryId: selectedCategoryId.value ?? undefined,
+      keyword: keyword.value || undefined,
+    })
+    if (seq !== requestSeq) {
+      return
+    }
+    records.value = reset ? result.records : [...records.value, ...result.records]
+    total.value = result.total
+    loadError.value = false
+  } catch (error) {
+    if (seq !== requestSeq) {
+      return
+    }
+    if (reset) {
+      records.value = []
+      total.value = 0
+    } else {
+      loadError.value = true
+    }
+    ElMessage.error(error instanceof Error ? error.message : '加载商品失败')
+  } finally {
+    if (seq === requestSeq) {
+      loading.value = false
+      loadingMore.value = false
+      nextTick(() => {
+        if (seq === requestSeq) {
+          maybeLoadMore()
+        }
+      })
+    }
+  }
+}
+
+/**
+ * 首屏或追加后哨兵仍在视口内时，IntersectionObserver 不会再次触发，
+ * 这里主动检查一次，保证内容不足一屏时也能继续加载。
+ */
+function maybeLoadMore() {
+  if (!hasMore.value || loading.value || loadingMore.value || loadError.value) {
+    return
+  }
+  const el = sentinelRef.value
+  if (el && el.getBoundingClientRect().top <= window.innerHeight + 240) {
+    loadMore()
+  }
+}
+
+function loadMore() {
+  if (loading.value || loadingMore.value || loadError.value || !hasMore.value) {
+    return
+  }
+  pageNum.value += 1
+  fetchPage(false)
+}
+
+function retryLoad() {
+  if (records.value.length === 0) {
+    fetchPage(true)
+  } else {
+    fetchPage(false)
+  }
+}
+
+function setupObserver() {
+  if (observer) {
+    observer.disconnect()
+  }
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        loadMore()
+      }
+    },
+    { rootMargin: '240px 0px' },
+  )
+  if (sentinelRef.value) {
+    observer.observe(sentinelRef.value)
+  }
+}
+
+function selectCategory(categoryId: number | null) {
+  if (selectedCategoryId.value === categoryId) {
+    return
+  }
+  const query: Record<string, string> = {}
+  if (keyword.value) {
+    query.keyword = keyword.value
+  }
+  if (categoryId) {
+    query.categoryId = String(categoryId)
+  }
+  router.push({ path: '/portal', query })
+}
+
+function clearSearch() {
+  const query: Record<string, string> = {}
+  if (selectedCategoryId.value) {
+    query.categoryId = String(selectedCategoryId.value)
+  }
+  router.push({ path: '/portal', query })
 }
 
 function goDetail(id: number) {
@@ -47,28 +174,65 @@ function formatPrice(value: number | null) {
 }
 
 watch(
-  () => route.query.keyword,
-  (value) => {
-    keyword.value = typeof value === 'string' ? value : ''
-    pageNum.value = 1
-    loadProducts()
+  () => [route.query.keyword, route.query.categoryId],
+  () => {
+    readQuery()
+    fetchPage(true)
   },
 )
 
-onMounted(loadProducts)
+onMounted(() => {
+  readQuery()
+  loadCategories()
+  fetchPage(true)
+  nextTick(setupObserver)
+})
+
+onBeforeUnmount(() => {
+  if (observer) {
+    observer.disconnect()
+    observer = null
+  }
+  requestSeq += 1
+})
 </script>
 
 <template>
   <div class="home">
+    <div class="category-bar" role="tablist" aria-label="商品分类">
+      <button
+        type="button"
+        class="category-chip"
+        :class="{ 'is-active': selectedCategoryId === null }"
+        @click="selectCategory(null)"
+      >
+        全部
+      </button>
+      <button
+        v-for="category in categories"
+        :key="category.id"
+        type="button"
+        class="category-chip"
+        :class="{ 'is-active': selectedCategoryId === category.id }"
+        @click="selectCategory(category.id)"
+      >
+        {{ category.name }}
+      </button>
+    </div>
+
     <div class="home-header">
-      <h2 class="home-title">{{ keyword ? `搜索：${keyword}` : '精选商品' }}</h2>
+      <h2 class="home-title">{{ heading }}</h2>
       <span v-if="keyword" class="home-clear">
-        <el-button link type="primary" @click="router.push('/portal')">清除搜索</el-button>
+        <el-button link type="primary" @click="clearSearch">清除搜索</el-button>
       </span>
     </div>
 
     <div v-loading="loading" class="product-grid">
-      <el-empty v-if="!loading && !records.length" description="暂无上架商品" class="empty" />
+      <el-empty
+        v-if="!loading && !records.length && !loadError"
+        :description="keyword ? `未找到与“${keyword}”相关的商品` : '暂无上架商品'"
+        class="empty"
+      />
       <div
         v-for="item in records"
         :key="item.id"
@@ -90,15 +254,12 @@ onMounted(loadProducts)
       </div>
     </div>
 
-    <div v-if="total > pageSize" class="pagination-bar">
-      <el-pagination
-        :current-page="pageNum"
-        :page-size="pageSize"
-        :total="total"
-        layout="prev, pager, next"
-        small
-        @current-change="handlePageChange"
-      />
+    <div ref="sentinelRef" class="load-more" aria-live="polite">
+      <span v-if="loadingMore">正在加载更多…</span>
+      <el-button v-else-if="loadError" link type="primary" @click="retryLoad">
+        加载失败，点击重试
+      </el-button>
+      <span v-else-if="records.length && !hasMore" class="load-end">已到底，没有更多商品了</span>
     </div>
   </div>
 </template>
@@ -106,6 +267,37 @@ onMounted(loadProducts)
 <style scoped>
 .home {
   min-width: 0;
+}
+
+.category-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.category-chip {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 999px;
+  background: #f7f8fa;
+  font-size: 13px;
+  color: #606266;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.category-chip:hover {
+  color: #ff5000;
+  border-color: #ffc199;
+}
+
+.category-chip.is-active {
+  border-color: #ff5000;
+  background: #fff0e6;
+  color: #ff5000;
+  font-weight: 600;
 }
 
 .home-header {
@@ -205,12 +397,18 @@ onMounted(loadProducts)
   white-space: nowrap;
 }
 
-.pagination-bar {
+.load-more {
   display: flex;
+  align-items: center;
   justify-content: center;
-  margin-top: 20px;
-  max-width: 100%;
-  overflow-x: auto;
+  min-height: 52px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #909399;
+}
+
+.load-end {
+  color: #c0c4cc;
 }
 
 @media (max-width: 900px) {
@@ -220,6 +418,23 @@ onMounted(loadProducts)
 }
 
 @media (max-width: 600px) {
+  .category-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 -12px 12px;
+    padding: 0 12px 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .category-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .category-chip {
+    padding: 6px 12px;
+  }
+
   .product-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;

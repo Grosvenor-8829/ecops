@@ -2,6 +2,7 @@ package com.ecops.dto;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * SKU 视图对象。
@@ -14,6 +15,7 @@ public class SkuVO {
     private String skuCode;
     private String skuName;
     private String specName;
+    private List<SkuSpecAttrVO> specAttrs;
     private BigDecimal price;
     private Integer status;
     private LocalDateTime createdAt;
@@ -65,6 +67,14 @@ public class SkuVO {
 
     public void setSpecName(String specName) {
         this.specName = specName;
+    }
+
+    public List<SkuSpecAttrVO> getSpecAttrs() {
+        return specAttrs;
+    }
+
+    public void setSpecAttrs(List<SkuSpecAttrVO> specAttrs) {
+        this.specAttrs = specAttrs;
     }
 
     public BigDecimal getPrice() {

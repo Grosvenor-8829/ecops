@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { pageMyOrders, payPortalOrder } from '../../api/portal'
 import type { OrderVO } from '../../api/order'
@@ -16,7 +16,18 @@ const ORDER_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
   60: { text: '异常', type: 'danger' },
 }
 
+const route = useRoute()
 const router = useRouter()
+
+const statusFilters: { value: number | null; label: string }[] = [
+  { value: null, label: '全部' },
+  { value: 10, label: '待付款' },
+  { value: 20, label: '待发货' },
+  { value: 30, label: '已发货' },
+  { value: 40, label: '已完成' },
+  { value: 50, label: '已取消' },
+  { value: 60, label: '异常' },
+]
 
 const records = ref<OrderVO[]>([])
 const total = ref(0)
@@ -24,11 +35,37 @@ const pageNum = ref(1)
 const pageSize = ref(10)
 const loading = ref(false)
 const payingId = ref<number | null>(null)
+const statusFilter = ref<number | null>(null)
+
+function parseStatus(value: unknown): number | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    return null
+  }
+  return statusFilters.some((item) => item.value === parsed) ? parsed : null
+}
+
+function selectStatus(status: number | null) {
+  if (statusFilter.value === status) {
+    return
+  }
+  router.replace({
+    path: '/portal/orders',
+    query: status === null ? {} : { status: String(status) },
+  })
+}
 
 async function loadOrders() {
   loading.value = true
   try {
-    const result = await pageMyOrders({ pageNum: pageNum.value, pageSize: pageSize.value })
+    const result = await pageMyOrders({
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
+      status: statusFilter.value ?? undefined,
+    })
     records.value = result.records
     total.value = result.total
   } catch (error) {
@@ -73,7 +110,19 @@ function formatPrice(value: number) {
   return `¥${Number(value).toFixed(2)}`
 }
 
-onMounted(loadOrders)
+watch(
+  () => route.query.status,
+  (value) => {
+    statusFilter.value = parseStatus(value)
+    pageNum.value = 1
+    loadOrders()
+  },
+)
+
+onMounted(() => {
+  statusFilter.value = parseStatus(route.query.status)
+  loadOrders()
+})
 </script>
 
 <template>
@@ -83,8 +132,24 @@ onMounted(loadOrders)
       <el-button @click="loadOrders">刷新</el-button>
     </div>
 
+    <div class="status-filter" role="tablist" aria-label="订单状态筛选">
+      <button
+        v-for="item in statusFilters"
+        :key="item.label"
+        type="button"
+        class="status-chip"
+        :class="{ 'is-active': statusFilter === item.value }"
+        @click="selectStatus(item.value)"
+      >
+        {{ item.label }}
+      </button>
+    </div>
+
     <div v-loading="loading" class="order-list">
-      <el-empty v-if="!loading && !records.length" description="暂无订单">
+      <el-empty
+        v-if="!loading && !records.length"
+        :description="statusFilter === null ? '暂无订单' : '当前状态下暂无订单'"
+      >
         <el-button type="primary" @click="router.push('/portal')">去逛逛</el-button>
       </el-empty>
 
@@ -150,6 +215,36 @@ onMounted(loadOrders)
   margin: 0;
   font-size: 18px;
   color: #303133;
+}
+
+.status-filter {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.status-filter::-webkit-scrollbar {
+  display: none;
+}
+
+.status-chip {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border: 1px solid #ebeef5;
+  border-radius: 999px;
+  background: #f7f8fa;
+  font-size: 13px;
+  color: #606266;
+  cursor: pointer;
+}
+
+.status-chip.is-active {
+  border-color: #ff5000;
+  background: #fff0e6;
+  color: #ff5000;
+  font-weight: 600;
 }
 
 .order-list {

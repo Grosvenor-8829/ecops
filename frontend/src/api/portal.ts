@@ -2,6 +2,12 @@ import { request } from './request'
 import type { PageResult } from './request'
 import type { OrderVO } from './order'
 
+/** SKU 规格属性 */
+export interface SkuSpecAttr {
+  name: string
+  value: string
+}
+
 /** 前台 SKU 视图对象（仅上架 SKU） */
 export interface PortalSkuVO {
   id: number
@@ -9,6 +15,7 @@ export interface PortalSkuVO {
   skuCode: string
   skuName: string
   specName: string | null
+  specAttrs: SkuSpecAttr[] | null
   price: number
 }
 
@@ -37,6 +44,13 @@ export interface PortalProductQuery {
   keyword?: string
 }
 
+/** 前台分类视图对象（仅启用且含有上架商品的分类） */
+export interface PortalCategoryVO {
+  id: number
+  name: string
+  productCount: number
+}
+
 /** 前台下单请求体 */
 export interface PortalOrderCreateRequest {
   skuId: number
@@ -44,6 +58,25 @@ export interface PortalOrderCreateRequest {
   receiverName: string
   receiverPhone: string
   receiverAddress: string
+}
+
+/** 收货地址视图对象 */
+export interface UserAddressVO {
+  id: number
+  receiverName: string
+  receiverPhone: string
+  receiverAddress: string
+  isDefault: number
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+/** 收货地址新增/编辑请求体 */
+export interface UserAddressPayload {
+  receiverName: string
+  receiverPhone: string
+  receiverAddress: string
+  isDefault?: number
 }
 
 /** 用户优惠券视图对象 */
@@ -68,6 +101,13 @@ export function pagePortalProducts(
     url: '/portal/products',
     method: 'get',
     params,
+  })
+}
+
+export function listPortalCategories(): Promise<PortalCategoryVO[]> {
+  return request<PortalCategoryVO[]>({
+    url: '/portal/categories',
+    method: 'get',
   })
 }
 
@@ -96,11 +136,49 @@ export function payPortalOrder(orderId: number): Promise<void> {
 export function pageMyOrders(params: {
   pageNum: number
   pageSize: number
+  status?: number
 }): Promise<PageResult<OrderVO>> {
   return request<PageResult<OrderVO>>({
     url: '/portal/orders/my',
     method: 'get',
     params,
+  })
+}
+
+export function listMyAddresses(): Promise<UserAddressVO[]> {
+  return request<UserAddressVO[]>({
+    url: '/portal/addresses',
+    method: 'get',
+  })
+}
+
+export function createMyAddress(payload: UserAddressPayload): Promise<number> {
+  return request<number>({
+    url: '/portal/addresses',
+    method: 'post',
+    data: payload,
+  })
+}
+
+export function updateMyAddress(id: number, payload: UserAddressPayload): Promise<void> {
+  return request<void>({
+    url: `/portal/addresses/${id}`,
+    method: 'put',
+    data: payload,
+  })
+}
+
+export function setDefaultAddress(id: number): Promise<void> {
+  return request<void>({
+    url: `/portal/addresses/${id}/default`,
+    method: 'put',
+  })
+}
+
+export function deleteMyAddress(id: number): Promise<void> {
+  return request<void>({
+    url: `/portal/addresses/${id}`,
+    method: 'delete',
   })
 }
 

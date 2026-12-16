@@ -1,6 +1,7 @@
 package com.ecops.dto;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * 前台商品 SKU 视图对象（仅上架 SKU）。
@@ -12,6 +13,7 @@ public class PortalSkuVO {
     private String skuCode;
     private String skuName;
     private String specName;
+    private List<SkuSpecAttrVO> specAttrs;
     private BigDecimal price;
 
     public Long getId() {
@@ -52,6 +54,14 @@ public class PortalSkuVO {
 
     public void setSpecName(String specName) {
         this.specName = specName;
+    }
+
+    public List<SkuSpecAttrVO> getSpecAttrs() {
+        return specAttrs;
+    }
+
+    public void setSpecAttrs(List<SkuSpecAttrVO> specAttrs) {
+        this.specAttrs = specAttrs;
     }
 
     public BigDecimal getPrice() {

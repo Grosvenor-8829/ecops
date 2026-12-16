@@ -32,6 +32,9 @@ public class Sku {
     /** 规格名称，如 颜色/容量 */
     private String specName;
 
+    /** 规格属性 JSON 数组，如 [{"name":"颜色","value":"曜石黑"}] */
+    private String specAttrs;
+
     private BigDecimal price;
 
     /** 状态：0下架 1上架 */
@@ -81,6 +84,14 @@ public class Sku {
 
     public void setSpecName(String specName) {
         this.specName = specName;
+    }
+
+    public String getSpecAttrs() {
+        return specAttrs;
+    }
+
+    public void setSpecAttrs(String specAttrs) {
+        this.specAttrs = specAttrs;
     }
 
     public BigDecimal getPrice() {

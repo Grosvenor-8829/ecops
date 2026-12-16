@@ -103,11 +103,14 @@ public class PortalOrderService {
     }
 
     /**
-     * 当前用户订单分页查询，按创建时间倒序。
+     * 当前用户订单分页查询，按创建时间倒序；可按订单状态筛选。
      */
-    public PageResult<OrderVO> pageMyOrders(Long userId, long pageNum, long pageSize) {
+    public PageResult<OrderVO> pageMyOrders(Long userId, long pageNum, long pageSize, Integer status) {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID不合法");
+        }
+        if (status != null && !isValidStatus(status)) {
+            throw new IllegalArgumentException("订单状态不合法：" + status);
         }
         long safePageNum = Math.max(pageNum, 1L);
         long safePageSize = Math.min(Math.max(pageSize, 1L), MAX_PAGE_SIZE);
@@ -115,10 +118,20 @@ public class PortalOrderService {
                 new LambdaQueryWrapper<Order>()
                         .eq(Order::getUserId, userId)
                         .eq(Order::getIsDeleted, 0)
+                        .eq(status != null, Order::getStatus, status)
                         .orderByDesc(Order::getCreatedAt)
                         .orderByDesc(Order::getId));
         List<OrderVO> records = page.getRecords().stream().map(this::toOrderVO).toList();
         return new PageResult<>(records, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    private boolean isValidStatus(Integer status) {
+        return status == Order.STATUS_WAIT_PAY
+                || status == Order.STATUS_PAID_NOT_SHIPPED
+                || status == Order.STATUS_SHIPPED
+                || status == Order.STATUS_COMPLETED
+                || status == Order.STATUS_CANCELLED
+                || status == Order.STATUS_ANOMALY;
     }
 
     private OrderVO toOrderVO(Order order) {

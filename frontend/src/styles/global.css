@@ -1,5 +1,11 @@
-/* 全站基础样式：消除移动端横向滚动条 */
+/* 全站基础样式：消除默认外边距与移动端横向滚动条（使用 clip，避免破坏 position: sticky） */
 html,
 body {
-  overflow-x: hidden;
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+}
+
+#app {
+  min-height: 100vh;
 }

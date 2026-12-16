@@ -51,6 +51,18 @@ const routes: RouteRecordRaw[] = [
         component: () => import('../views/portal/MyCoupons.vue'),
         meta: { title: '我的优惠券', requiresAuth: true },
       },
+      {
+        path: 'profile',
+        name: 'PortalProfile',
+        component: () => import('../views/portal/ProfileView.vue'),
+        meta: { title: '个人中心', requiresAuth: true },
+      },
+      {
+        path: 'addresses',
+        name: 'PortalAddresses',
+        component: () => import('../views/portal/AddressList.vue'),
+        meta: { title: '收货地址', requiresAuth: true },
+      },
     ],
   },
   {

@@ -7,12 +7,15 @@ import com.ecops.common.result.PageResult;
 import com.ecops.dto.PortalProductDetailVO;
 import com.ecops.dto.PortalProductVO;
 import com.ecops.dto.PortalSkuVO;
+import com.ecops.dto.SkuSpecAttrVO;
 import com.ecops.entity.Category;
 import com.ecops.entity.Sku;
 import com.ecops.entity.Spu;
 import com.ecops.mapper.CategoryMapper;
 import com.ecops.mapper.SkuMapper;
 import com.ecops.mapper.SpuMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -33,13 +36,16 @@ public class PortalProductService {
     private final SpuMapper spuMapper;
     private final SkuMapper skuMapper;
     private final CategoryMapper categoryMapper;
+    private final ObjectMapper objectMapper;
 
     public PortalProductService(SpuMapper spuMapper,
                                 SkuMapper skuMapper,
-                                CategoryMapper categoryMapper) {
+                                CategoryMapper categoryMapper,
+                                ObjectMapper objectMapper) {
         this.spuMapper = spuMapper;
         this.skuMapper = skuMapper;
         this.categoryMapper = categoryMapper;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -172,7 +178,21 @@ public class PortalProductService {
         vo.setSkuCode(sku.getSkuCode());
         vo.setSkuName(sku.getSkuName());
         vo.setSpecName(sku.getSpecName());
+        vo.setSpecAttrs(parseSpecAttrs(sku.getSpecAttrs()));
         vo.setPrice(sku.getPrice());
         return vo;
+    }
+
+    private List<SkuSpecAttrVO> parseSpecAttrs(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            return List.of();
+        }
+        try {
+            List<SkuSpecAttrVO> attrs = objectMapper.readValue(
+                    json, new TypeReference<List<SkuSpecAttrVO>>() { });
+            return attrs == null ? List.of() : attrs;
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 }
