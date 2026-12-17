@@ -44,7 +44,7 @@
 ### 2. 响应式微调 (Task 4)
 
 - 检查 `OrderConfirm.vue`、`MyOrders.vue` 等；视口 375px/414px。
-- 无水平滚动条；文本 `text-overflow: ellipsis`；按钮点击区域 ≥44px×44px。
+- 无水平滚动条；文本 `text-overflow: ellipsis`；关键购买/结算按钮高度 ≥40px，页面无横向滚动。
 
 ---
 
