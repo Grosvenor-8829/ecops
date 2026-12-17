@@ -4,16 +4,15 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { pageMyOrders, payPortalOrder } from '../../api/portal'
 import type { OrderVO } from '../../api/order'
+import AccountShell from '../../components/AccountShell.vue'
 
-type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
-
-const ORDER_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
-  10: { text: '待支付', type: 'warning' },
-  20: { text: '已支付待发货', type: 'primary' },
-  30: { text: '已发货', type: 'info' },
-  40: { text: '已完成', type: 'success' },
-  50: { text: '已取消', type: 'info' },
-  60: { text: '异常', type: 'danger' },
+const ORDER_STATUS_MAP: Record<number, { text: string; tone: string }> = {
+  10: { text: '待支付', tone: 'warning' },
+  20: { text: '已支付待发货', tone: 'info' },
+  30: { text: '已发货', tone: 'info' },
+  40: { text: '已完成', tone: 'success' },
+  50: { text: '已取消', tone: 'neutral' },
+  60: { text: '异常', tone: 'danger' },
 }
 
 const route = useRoute()
@@ -127,6 +126,7 @@ onMounted(() => {
 </script>
 
 <template>
+  <AccountShell>
   <div class="my-orders">
     <div class="page-header">
       <h2 class="page-title">我的订单</h2>
@@ -157,9 +157,12 @@ onMounted(() => {
       <el-card v-for="order in records" :key="order.id" shadow="never" class="order-card">
         <div class="order-top">
           <span class="order-no">订单号：{{ order.orderNo }}</span>
-          <el-tag :type="ORDER_STATUS_MAP[order.status]?.type ?? 'info'" size="small">
+          <span
+            class="status-badge"
+            :class="`is-${ORDER_STATUS_MAP[order.status]?.tone ?? 'neutral'}`"
+          >
             {{ ORDER_STATUS_MAP[order.status]?.text ?? order.statusName }}
-          </el-tag>
+          </span>
         </div>
         <div class="order-info">
           <div><span class="label">订单金额：</span><span class="amount">{{ formatPrice(order.totalAmount) }}</span></div>
@@ -191,31 +194,27 @@ onMounted(() => {
       />
     </div>
   </div>
+  </AccountShell>
 </template>
 
 <style scoped>
 .my-orders {
   min-width: 0;
-  --el-color-primary: #ff5000;
-  --el-color-primary-light-3: #ff7a33;
-  --el-color-primary-light-5: #ffa366;
-  --el-color-primary-light-7: #ffc199;
-  --el-color-primary-light-8: #ffd1b3;
-  --el-color-primary-light-9: #fff0e6;
-  --el-color-primary-dark-2: #cc4000;
 }
 
 .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 14px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 18px;
-  color: #303133;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-1);
 }
 
 .status-filter {
@@ -232,19 +231,30 @@ onMounted(() => {
 
 .status-chip {
   flex-shrink: 0;
-  padding: 6px 14px;
-  border: 1px solid #ebeef5;
-  border-radius: 999px;
-  background: #f7f8fa;
-  font-size: 13px;
-  color: #606266;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-2);
   cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.status-chip:hover {
+  color: var(--portal-brand-ink);
+  border-color: var(--portal-brand-border);
 }
 
 .status-chip.is-active {
-  border-color: #ff5000;
-  background: #fff0e6;
-  color: #ff5000;
+  border-color: var(--portal-brand);
+  background: var(--portal-brand-soft);
+  color: var(--portal-brand-ink);
   font-weight: 600;
 }
 
@@ -257,6 +267,11 @@ onMounted(() => {
 
 .order-card {
   min-width: 0;
+  border-radius: var(--radius-md);
+}
+
+.order-card :deep(.el-card__body) {
+  padding: 16px;
 }
 
 .order-top {
@@ -265,36 +280,86 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .order-no {
-  font-size: 13px;
-  color: #606266;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status-badge.is-warning {
+  color: var(--status-warning-fg);
+  background: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+}
+
+.status-badge.is-info {
+  color: var(--status-info-fg);
+  background: var(--status-info-bg);
+  border-color: var(--status-info-border);
+}
+
+.status-badge.is-success {
+  color: var(--status-success-fg);
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
+}
+
+.status-badge.is-danger {
+  color: var(--status-danger-fg);
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+}
+
+.status-badge.is-neutral {
+  color: var(--status-neutral-fg);
+  background: var(--status-neutral-bg);
+  border-color: var(--status-neutral-border);
 }
 
 .order-info {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 10px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #606266;
-  word-break: break-word;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  padding-top: 12px;
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+}
+
+.order-info .address {
+  grid-column: 1 / -1;
 }
 
 .label {
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .amount {
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 700;
-  color: #ff5000;
+  color: var(--portal-brand-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .order-actions {
@@ -303,11 +368,45 @@ onMounted(() => {
   margin-top: 12px;
 }
 
+.order-actions :deep(.el-button) {
+  min-height: 40px;
+}
+
 .pagination-bar {
   display: flex;
   justify-content: center;
   margin-top: 18px;
   max-width: 100%;
   overflow-x: auto;
+}
+
+@media (max-width: 600px) {
+  .page-header .el-button {
+    min-height: 44px;
+  }
+
+  .order-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .status-chip {
+    min-height: 44px;
+  }
+
+  .order-card :deep(.el-card__body) {
+    padding: 12px;
+  }
+
+  .order-actions :deep(.el-button) {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-chip {
+    transition: none;
+  }
 }
 </style>

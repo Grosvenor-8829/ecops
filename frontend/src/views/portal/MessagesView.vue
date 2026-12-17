@@ -9,6 +9,7 @@ import {
   pageMyMessages,
 } from '../../api/portal'
 import type { MessageUnreadVO, MessageVO } from '../../api/portal'
+import AccountShell from '../../components/AccountShell.vue'
 
 interface CategoryTab {
   key: string
@@ -183,6 +184,7 @@ onMounted(() => {
 </script>
 
 <template>
+  <AccountShell>
   <div class="messages-page">
     <div class="page-header">
       <div class="page-header-left">
@@ -254,20 +256,12 @@ onMounted(() => {
       <span v-else class="load-end">已显示全部消息</span>
     </div>
   </div>
+  </AccountShell>
 </template>
 
 <style scoped>
 .messages-page {
-  max-width: 820px;
-  margin: 0 auto;
   min-width: 0;
-  --el-color-primary: #ff5000;
-  --el-color-primary-light-3: #ff7a33;
-  --el-color-primary-light-5: #ffa366;
-  --el-color-primary-light-7: #ffc199;
-  --el-color-primary-light-8: #ffd1b3;
-  --el-color-primary-light-9: #fff0e6;
-  --el-color-primary-dark-2: #cc4000;
 }
 
 .page-header {
@@ -287,13 +281,16 @@ onMounted(() => {
 
 .page-title {
   margin: 0;
-  font-size: 18px;
-  color: #303133;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-1);
 }
 
 .unread-summary {
-  font-size: 12px;
-  color: #ff5000;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--portal-brand-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .page-header-right {
@@ -320,33 +317,46 @@ onMounted(() => {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  padding: 6px 14px;
-  border: 1px solid #ebeef5;
-  border-radius: 999px;
-  background: #f7f8fa;
-  font-size: 13px;
-  color: #606266;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text-2);
   cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.category-tab:hover {
+  color: var(--portal-brand-ink);
+  border-color: var(--portal-brand-border);
 }
 
 .category-tab.is-active {
-  border-color: #ff5000;
-  background: #fff0e6;
-  color: #ff5000;
+  border-color: var(--portal-brand);
+  background: var(--portal-brand-soft);
+  color: var(--portal-brand-ink);
   font-weight: 600;
 }
 
 .tab-count {
-  min-width: 16px;
-  height: 16px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 4px;
-  border-radius: 8px;
-  background: #ff4d4f;
+  border-radius: var(--radius-pill);
+  background: var(--status-danger-fg);
   color: #fff;
   font-size: 10px;
-  line-height: 16px;
+  font-weight: 600;
+  line-height: 17px;
   text-align: center;
   box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
 }
 
 .message-list {
@@ -362,47 +372,50 @@ onMounted(() => {
   gap: 12px;
   width: 100%;
   padding: 14px 16px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
-  transition: box-shadow 0.2s, border-color 0.2s;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 
 .message-card:hover {
-  border-color: #ffc199;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .message-card.is-unread {
-  background: #fffcf9;
-  border-color: #ffd9c2;
+  border-color: var(--portal-brand-border);
+  background: #fbfefe;
 }
 
 .message-type {
   flex: 0 0 52px;
   padding: 4px 0;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-xs);
+  font-size: var(--text-xs);
+  font-weight: 600;
   text-align: center;
   white-space: nowrap;
 }
 
 .type-order {
-  background: #fff0e6;
-  color: #ff5000;
+  background: var(--portal-brand-soft);
+  color: var(--portal-brand-ink);
 }
 
 .type-coupon {
-  background: #fef3e2;
-  color: #d48806;
+  background: var(--status-warning-bg);
+  color: var(--status-warning-fg);
 }
 
 .type-system {
-  background: #f0f5ff;
-  color: #3b6fd4;
+  background: var(--status-info-bg);
+  color: var(--status-info-fg);
 }
 
 .message-main {
@@ -425,23 +438,28 @@ onMounted(() => {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ff4d4f;
+  background: var(--portal-brand);
 }
 
 .message-title {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .message-content {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.6;
-  color: #606266;
-  word-break: break-word;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .message-footer {
@@ -453,13 +471,15 @@ onMounted(() => {
 }
 
 .message-time {
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: var(--text-xs);
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
 }
 
 .message-link {
-  font-size: 12px;
-  color: #ff5000;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--portal-brand-ink);
   white-space: nowrap;
 }
 
@@ -471,14 +491,32 @@ onMounted(() => {
   margin-top: 8px;
 }
 
+.load-more .el-button {
+  min-height: 44px;
+}
+
 .load-end {
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
 }
 
 @media (max-width: 600px) {
   .page-header {
     align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .page-title {
+    font-size: var(--text-lg);
+  }
+
+  .page-header :deep(.el-button) {
+    min-height: 44px;
+  }
+
+  .category-tab {
+    min-height: 44px;
   }
 
   .message-card {
@@ -488,15 +526,13 @@ onMounted(() => {
 
   .message-type {
     flex-basis: 46px;
-    font-size: 11px;
   }
+}
 
-  .message-title {
-    font-size: 13px;
-  }
-
-  .message-content {
-    font-size: 12px;
+@media (prefers-reduced-motion: reduce) {
+  .category-tab,
+  .message-card {
+    transition: none;
   }
 }
 </style>

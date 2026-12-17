@@ -17,7 +17,7 @@ const ANOMALY_TYPE_TEXT: Record<string, string> = {
 
 const ANOMALY_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
   0: { text: '未处理', type: 'danger' },
-  1: { text: '处理中', type: 'warning' },
+  1: { text: '处理中', type: 'primary' },
   2: { text: '已解决', type: 'success' },
 }
 
@@ -225,13 +225,13 @@ onMounted(loadDetail)
 
 .toolbar-tip {
   font-size: 13px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .empty-tip {
   padding: 8px 0;
   font-size: 13px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .plan-panel {
@@ -242,17 +242,17 @@ onMounted(loadDetail)
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
 }
 
 .plan-pre {
   margin: 0;
   padding: 10px 12px;
   border-radius: 6px;
-  background: #f5f7fa;
+  background: var(--color-bg-subtle);
   font-size: 12px;
   line-height: 1.6;
-  color: #303133;
+  color: var(--color-text-1);
   white-space: pre-wrap;
   word-break: break-word;
 }

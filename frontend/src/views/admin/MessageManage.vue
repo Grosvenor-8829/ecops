@@ -272,12 +272,12 @@ onMounted(() => {
 .card-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
 }
 
 .card-hint {
   font-size: 12px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .send-form {
@@ -288,23 +288,23 @@ onMounted(() => {
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .all-hint {
   font-size: 13px;
-  color: #606266;
+  color: var(--color-text-2);
 }
 
 .recipient-name {
   font-size: 13px;
-  color: #303133;
+  color: var(--color-text-1);
 }
 
 .recipient-username {
   margin-top: 2px;
   font-size: 12px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .pagination-bar {

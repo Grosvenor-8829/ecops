@@ -36,5 +36,6 @@ logs/
 .DS_Store
 Thumbs.db
 
-# ===== 本地待办/笔记（不纳入版本管理） =====
+# ===== 本地待办/笔记与外部 Skills 参考（不纳入版本管理） =====
 docs/TODO.md
+docs/frontend-skills/

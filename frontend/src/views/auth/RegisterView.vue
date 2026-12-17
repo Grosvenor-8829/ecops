@@ -125,14 +125,25 @@ async function handleRegister() {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 20px 16px;
   box-sizing: border-box;
-  background: linear-gradient(160deg, #fff4ec 0%, #f5f7fa 65%);
+  background: var(--color-bg-page);
 }
 
 .auth-card {
   width: 100%;
-  max-width: 460px;
+  max-width: 420px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-sm);
+  --el-card-padding: 24px;
+}
+
+.auth-page :deep(.el-input__wrapper) {
+  min-height: 44px;
+  border-radius: var(--radius-sm);
 }
 
 .auth-header {
@@ -141,13 +152,16 @@ async function handleRegister() {
 }
 
 .auth-logo {
-  display: inline-block;
-  margin-bottom: 8px;
-  padding: 4px 12px;
-  border-radius: 16px;
-  background: #ff5000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  margin-bottom: 10px;
+  padding: 4px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--portal-brand);
   color: #fff;
-  font-size: 14px;
+  font-size: var(--text-sm);
   font-weight: 700;
   letter-spacing: 1px;
 }
@@ -155,31 +169,50 @@ async function handleRegister() {
 .auth-title {
   margin: 0 0 6px;
   font-size: 22px;
-  color: #303133;
+  font-weight: 700;
+  color: var(--color-text-1);
 }
 
 .auth-subtitle {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #909399;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--color-text-3);
 }
 
 .auth-submit {
   width: 100%;
+  min-height: 44px;
   margin-top: 4px;
 }
 
 .auth-links {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-top: 16px;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 .auth-links a {
-  color: #ff5000;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+  color: var(--portal-brand-ink);
+  font-weight: 600;
   text-decoration: none;
+}
+
+.auth-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .auth-card {
+    --el-card-padding: 18px;
+  }
 }
 </style>

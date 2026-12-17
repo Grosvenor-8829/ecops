@@ -169,6 +169,14 @@ function formatPrice(value: number | null | undefined) {
   return value === null || value === undefined ? '-' : `¥${Number(value).toFixed(2)}`
 }
 
+function coverLabel(item: CartItemVO) {
+  const text = (item.coverPlaceholder || '').trim()
+  if (!text || /^cover[-_\s]?\d+$/i.test(text)) {
+    return item.categoryName || item.spuName?.slice(0, 4) || '商品'
+  }
+  return text
+}
+
 onMounted(loadCart)
 </script>
 
@@ -190,6 +198,16 @@ onMounted(loadCart)
         <el-button type="primary" @click="router.push('/portal')">去逛逛</el-button>
       </el-empty>
 
+      <div v-if="items.length" class="cart-list-head" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span>商品信息</span>
+        <span>单价</span>
+        <span>数量</span>
+        <span>小计</span>
+        <span>操作</span>
+      </div>
+
       <div
         v-for="item in items"
         :key="item.id"
@@ -205,7 +223,7 @@ onMounted(loadCart)
           />
         </label>
 
-        <div class="cart-cover">{{ item.coverPlaceholder || '商品' }}</div>
+        <div class="cart-cover">{{ coverLabel(item) }}</div>
 
         <div class="cart-info">
           <div class="cart-name">{{ item.spuName || '商品已失效' }}</div>
@@ -301,13 +319,6 @@ onMounted(loadCart)
 .cart-page {
   min-width: 0;
   padding-bottom: 100px;
-  --el-color-primary: #ff5000;
-  --el-color-primary-light-3: #ff7a33;
-  --el-color-primary-light-5: #ffa366;
-  --el-color-primary-light-7: #ffc199;
-  --el-color-primary-light-8: #ffd1b3;
-  --el-color-primary-light-9: #fff0e6;
-  --el-color-primary-dark-2: #cc4000;
 }
 
 .page-header {
@@ -327,8 +338,9 @@ onMounted(loadCart)
 
 .page-title {
   margin: 0;
-  font-size: 18px;
-  color: #303133;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-1);
 }
 
 .page-header-right {
@@ -339,8 +351,8 @@ onMounted(loadCart)
 }
 
 .header-count {
-  font-size: 13px;
-  color: #909399;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
 }
 
 .cart-list {
@@ -351,31 +363,53 @@ onMounted(loadCart)
 }
 
 .cart-card {
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px 84px minmax(0, 1fr) 90px 124px 100px 56px;
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+
+.cart-list-head {
+  display: grid;
+  grid-template-columns: 36px 84px minmax(0, 1fr) 90px 124px 100px 56px;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  font-size: var(--text-xs);
+  color: var(--color-text-3);
+}
+
+.cart-list-head span:nth-child(4),
+.cart-list-head span:nth-child(6) {
+  text-align: right;
+}
+
+.cart-list-head span:nth-child(7) {
+  text-align: center;
 }
 
 .cart-card.is-invalid {
-  background: #fafafa;
+  background: var(--color-bg-subtle);
 }
 
 .cart-check {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 20px;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 44px;
 }
 
 .cart-check input,
 .select-all input {
-  width: 18px;
-  height: 18px;
-  accent-color: #ff5000;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--portal-brand);
   cursor: pointer;
 }
 
@@ -390,15 +424,17 @@ onMounted(loadCart)
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #fff1e8 0%, #ffe0cc 100%);
-  color: #d97a4a;
-  font-size: 12px;
   padding: 0 6px;
   box-sizing: border-box;
   overflow: hidden;
-  text-overflow: ellipsis;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--color-placeholder-bg) 0%, #f7fbfb 100%);
+  color: var(--color-placeholder-fg);
+  font-size: var(--text-xs);
+  font-weight: 600;
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .cart-info {
@@ -407,9 +443,9 @@ onMounted(loadCart)
 }
 
 .cart-name {
-  font-size: 15px;
+  font-size: var(--text-md);
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -417,8 +453,8 @@ onMounted(loadCart)
 
 .cart-sku {
   margin-top: 4px;
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -430,65 +466,75 @@ onMounted(loadCart)
 
 .cart-stock {
   margin-top: 6px;
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
 }
 
 .cart-controls {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-shrink: 0;
+  display: contents;
 }
 
 .cart-price {
-  width: 88px;
   text-align: right;
-  font-size: 14px;
-  color: #606266;
+  font-size: var(--text-base);
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cart-quantity {
   display: flex;
   align-items: center;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
+  justify-self: start;
   overflow: hidden;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
 }
 
 .qty-btn {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: none;
-  background: #f7f8fa;
-  font-size: 16px;
-  color: #606266;
+  background: var(--color-bg-subtle);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-text-1);
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.qty-btn:hover:not(:disabled) {
+  background: var(--color-border);
 }
 
 .qty-btn:disabled {
-  color: #c0c4cc;
+  color: var(--color-text-disabled);
   cursor: not-allowed;
 }
 
 .qty-value {
-  min-width: 38px;
+  min-width: 40px;
   text-align: center;
-  font-size: 14px;
-  color: #303133;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--color-text-1);
+  font-variant-numeric: tabular-nums;
 }
 
 .cart-subtotal {
-  width: 92px;
   text-align: right;
-  font-size: 15px;
+  font-size: var(--text-md);
   font-weight: 700;
-  color: #ff5000;
+  color: var(--portal-brand-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .cart-remove {
-  flex-shrink: 0;
-  padding: 0;
+  justify-self: center;
+  min-height: 36px;
+  padding: 0 4px;
 }
 
 .cart-settlement {
@@ -496,7 +542,7 @@ onMounted(loadCart)
   right: 0;
   bottom: 0;
   left: 0;
-  z-index: 101;
+  z-index: var(--z-actionbar);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -505,11 +551,11 @@ onMounted(loadCart)
   margin: 0 auto;
   padding: 10px 16px;
   box-sizing: border-box;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--color-border);
   border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  background: #fff;
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--color-bg-surface);
+  box-shadow: 0 -2px 10px rgba(16, 24, 40, 0.06);
 }
 
 .settlement-left {
@@ -523,14 +569,15 @@ onMounted(loadCart)
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
-  color: #606266;
+  min-height: 44px;
+  font-size: var(--text-base);
+  color: var(--color-text-2);
   cursor: pointer;
 }
 
 .invalid-tip {
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
   white-space: nowrap;
 }
 
@@ -550,14 +597,15 @@ onMounted(loadCart)
 
 .selected-count,
 .total-label {
-  font-size: 13px;
-  color: #606266;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
 }
 
 .total-amount {
   font-size: 22px;
   font-weight: 700;
-  color: #ff5000;
+  color: var(--portal-brand-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .checkout-button {
@@ -567,54 +615,102 @@ onMounted(loadCart)
 
 @media (max-width: 767px) {
   .cart-page {
-    padding-bottom: 150px;
+    padding-bottom: 92px;
+  }
+
+  .page-header {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .page-title {
+    font-size: var(--text-lg);
+  }
+
+  .page-header :deep(.el-button.is-link) {
+    min-height: 44px;
+  }
+
+  .cart-list-head {
+    display: none;
   }
 
   .cart-card {
-    flex-wrap: wrap;
-    align-items: flex-start;
+    position: relative;
+    display: grid;
+    grid-template-columns: 32px 70px minmax(0, 1fr);
+    grid-template-areas:
+      'check cover info'
+      'controls controls controls';
+    align-items: start;
     gap: 10px;
     padding: 12px;
   }
 
+  .cart-controls {
+    display: flex;
+    align-items: center;
+    flex-direction: row;
+    gap: 8px;
+  }
+
   .cart-check {
-    padding-top: 2px;
+    grid-area: check;
+    flex: none;
+    width: 32px;
+    height: 70px;
   }
 
   .cart-cover {
-    flex-basis: 70px;
+    grid-area: cover;
+    flex: none;
     width: 70px;
     height: 70px;
   }
 
   .cart-info {
-    padding-right: 24px;
+    grid-area: info;
+    padding-right: 42px;
+    padding-top: 2px;
   }
 
   .cart-remove {
     position: absolute;
-    right: 12px;
-    top: 12px;
-  }
-
-  .cart-card {
-    position: relative;
+    top: 2px;
+    right: 2px;
+    min-height: 44px;
+    padding: 0 8px;
   }
 
   .cart-controls {
+    grid-area: controls;
     width: 100%;
     justify-content: space-between;
     gap: 8px;
-    padding-left: 32px;
+    padding-left: 42px;
     box-sizing: border-box;
+  }
+
+  .cart-remove {
+    justify-self: auto;
   }
 
   .cart-price {
     width: auto;
+    text-align: left;
   }
 
   .cart-subtotal {
     width: auto;
+  }
+
+  .qty-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .qty-value {
+    min-width: 34px;
   }
 
   .cart-settlement {
@@ -623,6 +719,9 @@ onMounted(loadCart)
     gap: 8px;
     max-width: none;
     padding: 8px 12px;
+    border-radius: 0;
+    border-right: none;
+    border-left: none;
   }
 
   .settlement-left {
@@ -631,6 +730,10 @@ onMounted(loadCart)
 
   .invalid-tip {
     display: none;
+  }
+
+  .cart-settlement :deep(.el-button.is-link) {
+    min-height: 44px;
   }
 
   .settlement-right {
@@ -649,7 +752,13 @@ onMounted(loadCart)
 
   .checkout-button {
     min-width: 88px;
-    min-height: 40px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qty-btn {
+    transition: none;
   }
 }
 </style>

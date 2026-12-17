@@ -51,25 +51,27 @@ onMounted(loadAll)
     <el-tabs v-model="activeTab">
       <el-tab-pane :label="`用户列表（${users.length}）`" name="users">
         <el-table :data="users" stripe style="width: 100%">
-          <el-table-column prop="id" label="ID" width="70" />
-          <el-table-column prop="username" label="用户名" width="120" />
-          <el-table-column prop="nickname" label="昵称" width="120" />
-          <el-table-column prop="phone" label="手机号" width="130" />
-          <el-table-column prop="email" label="邮箱" min-width="170" show-overflow-tooltip />
-          <el-table-column label="角色" width="130">
+          <el-table-column prop="id" label="ID" width="60" />
+          <el-table-column prop="username" label="用户名" width="100" show-overflow-tooltip />
+          <el-table-column prop="nickname" label="昵称" width="100" show-overflow-tooltip />
+          <el-table-column prop="phone" label="手机号" width="120" />
+          <el-table-column prop="email" label="邮箱" min-width="140" show-overflow-tooltip />
+          <el-table-column label="角色" width="170">
             <template #default="{ row }">
-              <el-tag size="small" type="info">{{ row.roleCode || '-' }}</el-tag>
-              <span class="role-name">{{ row.roleName || '' }}</span>
+              <div class="role-cell">
+                <el-tag size="small" type="info">{{ row.roleCode || '-' }}</el-tag>
+                <span class="role-name" :title="row.roleName || ''">{{ row.roleName || '-' }}</span>
+              </div>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="85">
+          <el-table-column label="状态" width="80">
             <template #default="{ row }">
               <el-tag :type="row.isEnabled === 1 ? 'success' : 'danger'" size="small">
                 {{ row.isEnabled === 1 ? '启用' : '禁用' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="创建时间" width="170">
+          <el-table-column label="创建时间" width="168">
             <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
           </el-table-column>
         </el-table>
@@ -129,12 +131,23 @@ onMounted(loadAll)
 .toolbar-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
+}
+
+.role-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  white-space: nowrap;
 }
 
 .role-name {
-  margin-left: 6px;
+  min-width: 0;
   font-size: 12px;
-  color: #909399;
+  color: var(--color-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   cancelAdminOrder,
@@ -45,15 +45,21 @@ const ANOMALY_TYPE_TEXT: Record<string, string> = {
 
 const ANOMALY_STATUS_MAP: Record<number, { text: string; type: TagType }> = {
   0: { text: '未处理', type: 'danger' },
-  1: { text: '处理中', type: 'warning' },
+  1: { text: '处理中', type: 'primary' },
   2: { text: '已解决', type: 'success' },
 }
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
+const initialRawStatus = Number(route.query.status)
+const initialStatus = ORDER_STATUS_OPTIONS.some((item) => item.value === initialRawStatus)
+  ? initialRawStatus
+  : ALL_STATUS
+
 const orderNo = ref('')
-const statusFilter = ref<number>(ALL_STATUS)
+const statusFilter = ref<number>(initialStatus)
 const pageNum = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
@@ -312,7 +318,7 @@ onMounted(loadOrders)
     </div>
   </el-card>
 
-  <el-dialog v-model="detailVisible" title="订单详情" width="860px">
+  <el-dialog v-model="detailVisible" title="订单详情" width="min(880px, 94vw)">
     <div v-loading="detailLoading" class="detail-body">
       <template v-if="detail">
         <el-descriptions :column="2" border>
@@ -462,6 +468,6 @@ onMounted(loadOrders)
 .empty-tip {
   padding: 8px 0;
   font-size: 13px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 </style>

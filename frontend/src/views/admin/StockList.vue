@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { adjustStock, pageStockFlows, pageStocks } from '../../api/stock'
 import type { StockFlowVO, StockQuery, StockVO } from '../../api/stock'
+
+const route = useRoute()
 
 const BIZ_TYPE_TEXT: Record<string, string> = {
   LOCK: '预占',
@@ -12,8 +15,11 @@ const BIZ_TYPE_TEXT: Record<string, string> = {
   TRANSFER_ADJUST: '调拨/补入调整',
 }
 
+const initialLowStock =
+  route.query.lowStock === 'true' ? 'true' : route.query.lowStock === 'false' ? 'false' : ''
+
 const skuIdFilter = ref<number | undefined>(undefined)
-const lowStockFilter = ref('')
+const lowStockFilter = ref(initialLowStock)
 const threshold = ref(10)
 const records = ref<StockVO[]>([])
 const total = ref(0)
@@ -249,7 +255,7 @@ onMounted(loadStocks)
     </div>
   </el-card>
 
-  <el-dialog v-model="adjustDialogVisible" title="调整库存" width="500px">
+  <el-dialog v-model="adjustDialogVisible" title="调整库存" width="min(500px, 92vw)">
     <template v-if="adjustTarget">
       <el-descriptions :column="1" border class="adjust-info">
         <el-descriptions-item label="SKU">
@@ -293,7 +299,7 @@ onMounted(loadStocks)
   <el-dialog
     v-model="flowDialogVisible"
     :title="`库存流水 - ${flowStock?.skuCode ?? ''} ${flowStock?.skuName ?? ''}`"
-    width="860px"
+    width="min(860px, 94vw)"
   >
     <el-table v-loading="flowLoading" :data="flowRecords" stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="70" />
@@ -344,7 +350,7 @@ onMounted(loadStocks)
 
 .filter-label {
   font-size: 14px;
-  color: #606266;
+  color: var(--color-text-2);
 }
 
 .pagination-bar {
@@ -354,16 +360,16 @@ onMounted(loadStocks)
 }
 
 .low-qty {
-  color: #f56c6c;
+  color: var(--status-danger-fg);
   font-weight: 600;
 }
 
 .qty-up {
-  color: #67c23a;
+  color: var(--status-success-fg);
 }
 
 .qty-down {
-  color: #f56c6c;
+  color: var(--status-danger-fg);
 }
 
 .adjust-info {
@@ -374,6 +380,6 @@ onMounted(loadStocks)
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.4;
-  color: #909399;
+  color: var(--color-text-3);
 }
 </style>

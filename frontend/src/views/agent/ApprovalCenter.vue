@@ -18,9 +18,9 @@ const STATUS_OPTIONS = [
 
 const STATUS_MAP: Record<string, { text: string; type: TagType }> = {
   PENDING: { text: '待审批', type: 'warning' },
-  APPROVED: { text: '已通过', type: 'primary' },
+  APPROVED: { text: '已通过', type: 'success' },
   REJECTED: { text: '已拒绝', type: 'danger' },
-  EXECUTING: { text: '执行中', type: 'warning' },
+  EXECUTING: { text: '执行中', type: 'primary' },
   SUCCESS: { text: '执行成功', type: 'success' },
   FAILED: { text: '执行失败', type: 'danger' },
 }
@@ -201,47 +201,55 @@ onMounted(loadApprovals)
     </el-table>
   </el-card>
 
-  <el-dialog v-model="dialogVisible" title="审批详情" width="560px">
-    <el-descriptions v-if="current" :column="1" border>
-      <el-descriptions-item label="审批ID">{{ current.id }}</el-descriptions-item>
-      <el-descriptions-item label="动作ID">{{ current.actionId }}</el-descriptions-item>
-      <el-descriptions-item label="任务ID">{{ current.taskId }}</el-descriptions-item>
-      <el-descriptions-item label="订单号">{{ current.orderNo || '-' }}</el-descriptions-item>
-      <el-descriptions-item label="动作类型">
-        {{ ACTION_TYPE_TEXT[current.actionType] ?? current.actionType }}
-      </el-descriptions-item>
-      <el-descriptions-item label="状态">
+  <el-dialog v-model="dialogVisible" title="审批详情" width="min(560px, 92vw)">
+    <template v-if="current">
+      <div class="approval-summary">
+        <div class="approval-summary-main">
+          <span class="approval-action">
+            {{ ACTION_TYPE_TEXT[current.actionType] ?? current.actionType }}
+          </span>
+          <span class="approval-order">订单号：{{ current.orderNo || '-' }}</span>
+        </div>
         <el-tag :type="STATUS_MAP[current.status]?.type ?? 'info'" size="small">
           {{ STATUS_MAP[current.status]?.text ?? current.status }}
         </el-tag>
-      </el-descriptions-item>
-      <el-descriptions-item label="创建时间">
-        {{ formatTime(current.createdAt) }}
-      </el-descriptions-item>
-      <el-descriptions-item v-if="current.message" label="处理说明">
-        {{ current.message }}
-      </el-descriptions-item>
-    </el-descriptions>
+      </div>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="审批ID">{{ current.id }}</el-descriptions-item>
+        <el-descriptions-item label="动作ID">{{ current.actionId }}</el-descriptions-item>
+        <el-descriptions-item label="任务ID">{{ current.taskId }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">
+          {{ formatTime(current.createdAt) }}
+        </el-descriptions-item>
+        <el-descriptions-item v-if="current.message" label="处理说明">
+          {{ current.message }}
+        </el-descriptions-item>
+      </el-descriptions>
+    </template>
 
     <template #footer>
-      <el-button @click="dialogVisible = false">关闭</el-button>
-      <el-button
-        type="danger"
-        plain
-        :disabled="!canDecide"
-        :loading="deciding"
-        @click="handleDecision('REJECTED')"
-      >
-        拒绝
-      </el-button>
-      <el-button
-        type="primary"
-        :disabled="!canDecide"
-        :loading="deciding"
-        @click="handleDecision('APPROVED')"
-      >
-        通过
-      </el-button>
+      <div class="approval-actions">
+        <el-button @click="dialogVisible = false">关闭</el-button>
+        <div class="approval-decision">
+          <el-button
+            type="danger"
+            plain
+            :disabled="!canDecide"
+            :loading="deciding"
+            @click="handleDecision('REJECTED')"
+          >
+            拒绝
+          </el-button>
+          <el-button
+            type="primary"
+            :disabled="!canDecide"
+            :loading="deciding"
+            @click="handleDecision('APPROVED')"
+          >
+            通过
+          </el-button>
+        </div>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -250,17 +258,79 @@ onMounted(loadApprovals)
 .filter-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 10px 12px;
   margin-bottom: 16px;
 }
 
 .filter-label {
-  font-size: 14px;
-  color: #606266;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
 }
 
 .task-filter-tip {
-  font-size: 13px;
-  color: #909399;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
+}
+
+.approval-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+}
+
+.approval-summary-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.approval-action {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.approval-order {
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.approval-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.approval-decision {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .approval-actions .el-button,
+  .approval-decision .el-button {
+    min-height: 44px;
+  }
+
+  .approval-decision {
+    flex: 1;
+  }
+
+  .approval-decision .el-button {
+    flex: 1;
+  }
 }
 </style>

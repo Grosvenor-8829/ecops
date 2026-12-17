@@ -257,7 +257,7 @@ onMounted(loadTasks)
     </div>
   </el-card>
 
-  <el-dialog v-model="diagnosisDialogVisible" title="新建运营诊断（T5）" width="520px">
+  <el-dialog v-model="diagnosisDialogVisible" title="新建运营诊断（T5）" width="min(520px, 92vw)">
     <el-form label-width="90px">
       <el-form-item label="运营目标" required>
         <el-input
@@ -317,17 +317,17 @@ onMounted(loadTasks)
 .plan-title {
   font-size: 13px;
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
 }
 
 .plan-pre {
   margin: 0;
   padding: 10px 12px;
   border-radius: 6px;
-  background: #f5f7fa;
+  background: var(--color-bg-subtle);
   font-size: 12px;
   line-height: 1.6;
-  color: #303133;
+  color: var(--color-text-1);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -335,13 +335,13 @@ onMounted(loadTasks)
 .readonly-tip {
   margin: 8px 0 0;
   font-size: 12px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .diagnosis-tip {
   margin: 0 0 8px 90px;
   font-size: 12px;
   line-height: 1.5;
-  color: #909399;
+  color: var(--color-text-3);
 }
 </style>

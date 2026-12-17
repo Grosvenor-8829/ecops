@@ -193,7 +193,7 @@ onMounted(loadCategories)
   <el-dialog
     v-model="dialogVisible"
     :title="editingId === null ? '新增分类' : '编辑分类'"
-    width="480px"
+    width="min(480px, 92vw)"
   >
     <el-form label-width="90px">
       <el-form-item label="父分类">

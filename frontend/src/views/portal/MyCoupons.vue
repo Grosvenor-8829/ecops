@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { listMyCoupons } from '../../api/portal'
 import type { UserCouponVO } from '../../api/portal'
+import AccountShell from '../../components/AccountShell.vue'
 
 type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 
@@ -48,6 +49,7 @@ onMounted(loadCoupons)
 </script>
 
 <template>
+  <AccountShell>
   <div class="my-coupons">
     <div class="page-header">
       <h2 class="page-title">我的优惠券</h2>
@@ -81,41 +83,38 @@ onMounted(loadCoupons)
       </div>
     </div>
   </div>
+  </AccountShell>
 </template>
 
 <style scoped>
 .my-coupons {
   min-width: 0;
-  --el-color-primary: #ff5000;
-  --el-color-primary-light-3: #ff7a33;
-  --el-color-primary-light-5: #ffa366;
-  --el-color-primary-light-7: #ffc199;
-  --el-color-primary-light-8: #ffd1b3;
-  --el-color-primary-light-9: #fff0e6;
-  --el-color-primary-dark-2: #cc4000;
 }
 
 .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 14px;
 }
 
 .page-title {
   margin: 0;
-  font-size: 18px;
-  color: #303133;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-1);
 }
 
 .coupon-grid {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   min-height: 120px;
 }
 
 .empty {
+  grid-column: 1 / -1;
   width: 100%;
 }
 
@@ -123,28 +122,34 @@ onMounted(loadCoupons)
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px;
-  border: 1px solid #f0d7c8;
-  border-radius: 8px;
-  background: #fffaf6;
   min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
 }
 
 .coupon-amount {
-  flex: 0 0 90px;
+  flex: 0 0 92px;
   display: flex;
   align-items: baseline;
   justify-content: center;
-  color: #ff5000;
+  align-self: stretch;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--portal-brand-soft);
+  color: var(--portal-brand-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .currency {
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 
 .value {
   font-size: 32px;
+  line-height: 1.1;
   font-weight: 700;
 }
 
@@ -154,15 +159,18 @@ onMounted(loadCoupons)
 }
 
 .coupon-name {
-  font-size: 15px;
+  font-size: var(--text-md);
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .coupon-condition {
   margin-top: 4px;
-  font-size: 13px;
-  color: #606266;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
 }
 
 .coupon-meta {
@@ -170,38 +178,53 @@ onMounted(loadCoupons)
   flex-wrap: wrap;
   gap: 4px 12px;
   margin-top: 6px;
-  font-size: 12px;
-  color: #909399;
+  font-size: var(--text-sm);
+  color: var(--color-text-3);
+  overflow-wrap: anywhere;
 }
 
 .coupon-status {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  flex-shrink: 0;
   gap: 6px;
 }
 
 .used-at {
-  font-size: 11px;
-  color: #c0c4cc;
+  font-size: var(--text-xs);
+  color: var(--color-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .coupon-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 600px) {
+  .page-header .el-button {
+    min-height: 44px;
+  }
+
   .coupon-card {
     gap: 10px;
     padding: 12px;
   }
 
   .coupon-amount {
-    flex-basis: 64px;
+    flex-basis: 68px;
+    padding: 10px 4px;
   }
 
   .value {
-    font-size: 26px;
+    font-size: 24px;
   }
 
   .coupon-meta {
     flex-direction: column;
+    gap: 2px;
   }
 }
 </style>

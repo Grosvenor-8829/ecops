@@ -17,9 +17,9 @@ const ANOMALY_TYPE_TEXT: Record<string, string> = {
 }
 
 /** 状态展示文案与标签颜色 */
-const STATUS_MAP: Record<number, { text: string; type: 'danger' | 'warning' | 'success' }> = {
+const STATUS_MAP: Record<number, { text: string; type: 'danger' | 'primary' | 'success' }> = {
   0: { text: '未处理', type: 'danger' },
-  1: { text: '处理中', type: 'warning' },
+  1: { text: '处理中', type: 'primary' },
   2: { text: '已解决', type: 'success' },
 }
 
@@ -139,7 +139,7 @@ onMounted(loadAnomalies)
 
 .filter-label {
   font-size: 14px;
-  color: #606266;
+  color: var(--color-text-2);
 }
 
 .pagination-bar {

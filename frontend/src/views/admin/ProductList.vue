@@ -511,7 +511,7 @@ onMounted(() => {
   <el-dialog
     v-model="spuDialogVisible"
     :title="editingSpuId === null ? '新增商品' : '编辑商品'"
-    width="560px"
+    width="min(560px, 92vw)"
   >
     <el-form label-width="100px">
       <el-form-item label="商品分类" required>
@@ -552,7 +552,7 @@ onMounted(() => {
   <el-dialog
     v-model="skuDialogVisible"
     :title="editingSkuId === null ? '新增 SKU' : '编辑 SKU'"
-    width="620px"
+    width="min(620px, 92vw)"
   >
     <el-form label-width="100px">
       <el-form-item label="所属商品">
@@ -629,14 +629,14 @@ onMounted(() => {
 }
 
 .spu-name {
-  color: #303133;
+  color: var(--color-text-1);
   font-weight: 500;
 }
 
 .spu-subtitle {
   margin-top: 2px;
   font-size: 12px;
-  color: #909399;
+  color: var(--color-text-3);
 }
 
 .sku-panel {
@@ -653,7 +653,7 @@ onMounted(() => {
 .sku-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
 }
 
 .pagination-bar {
@@ -664,7 +664,7 @@ onMounted(() => {
 
 .spec-attr-summary {
   font-size: 12px;
-  color: #606266;
+  color: var(--color-text-2);
   word-break: break-word;
 }
 
@@ -692,6 +692,6 @@ onMounted(() => {
   margin-top: 6px;
   font-size: 12px;
   line-height: 1.5;
-  color: #909399;
+  color: var(--color-text-3);
 }
 </style>

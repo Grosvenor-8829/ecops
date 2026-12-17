@@ -1,0 +1,193 @@
+/**
+ * ECops 设计令牌（全局）
+ * 说明：纯 CSS 变量，无任何运行时依赖。
+ * Portal（C 端商城）采用「中性黑白 + 松石青」主色；Admin（运营后台）采用克制蓝。
+ */
+:root {
+  /* ---------- 中性色 ---------- */
+  --color-bg-page: #f5f7f8;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #f1f4f5;
+  --color-bg-hover: #f7fafa;
+  --color-border: #e4e9eb;
+  --color-border-strong: #cbd5d8;
+  --color-text-1: #172026;
+  --color-text-2: #43505a;
+  --color-text-3: #5f6d77;
+  --color-text-disabled: #9aa7b0;
+  --color-placeholder-bg: #edf3f4;
+  --color-placeholder-fg: #4b6068;
+
+  /* ---------- Portal 强调色（松石青，白底/白字对比 ≥ 4.5:1） ---------- */
+  --portal-brand: #0b7c86;
+  --portal-brand-hover: #08616a;
+  --portal-brand-ink: #07565e;
+  --portal-brand-soft: #e7f6f7;
+  --portal-brand-border: #a9dde2;
+  --portal-focus-ring: rgba(11, 124, 134, 0.24);
+
+  /* ---------- Admin 强调色（克制蓝） ---------- */
+  --admin-accent: #1d4ed8;
+  --admin-accent-hover: #1e40af;
+  --admin-accent-soft: #eff6ff;
+  --admin-accent-border: #bfdbfe;
+  --admin-focus-ring: rgba(29, 78, 216, 0.22);
+
+  /* ---------- 状态语义色（全站固定） ---------- */
+  --status-success-fg: #15803d;
+  --status-success-bg: #f0fdf4;
+  --status-success-border: #bbf7d0;
+  --status-warning-fg: #b45309;
+  --status-warning-bg: #fffbeb;
+  --status-warning-border: #fde68a;
+  --status-info-fg: #1d4ed8;
+  --status-info-bg: #eff6ff;
+  --status-info-border: #bfdbfe;
+  --status-danger-fg: #b91c1c;
+  --status-danger-bg: #fef2f2;
+  --status-danger-border: #fecaca;
+  --status-neutral-fg: #4b5563;
+  --status-neutral-bg: #f3f4f6;
+  --status-neutral-border: #e5e7eb;
+
+  /* ---------- 圆角 ---------- */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* ---------- 间距 ---------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* ---------- 字体 ---------- */
+  --font-sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 20px;
+  --text-price: 24px;
+  --text-price-lg: 28px;
+  --text-metric: 28px;
+
+  /* ---------- 阴影 ---------- */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 6px 16px rgba(16, 24, 40, 0.08);
+
+  /* ---------- 动效 ---------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-base: 160ms;
+  --dur-slow: 220ms;
+
+  /* ---------- 层级 ---------- */
+  --z-sticky: 50;
+  --z-header: 100;
+  --z-tabbar: 200;
+  --z-actionbar: 210;
+  --z-overlay: 500;
+
+  /* ---------- 默认焦点色（Admin 作用域内覆盖为蓝） ---------- */
+  --focus-color: var(--portal-brand);
+}
+
+/* ---------- Element Plus 主题映射：Portal / 登录注册 ---------- */
+.portal-layout,
+.auth-page {
+  --el-color-primary: var(--portal-brand);
+  --el-color-primary-light-3: #54a3aa;
+  --el-color-primary-light-5: #85bdc2;
+  --el-color-primary-light-7: #b6d8db;
+  --el-color-primary-light-8: #cfe5e7;
+  --el-color-primary-light-9: #e8f4f5;
+  --el-color-primary-dark-2: var(--portal-brand-hover);
+  --el-border-radius-base: var(--radius-sm);
+  --el-border-radius-small: var(--radius-xs);
+  --el-text-color-primary: var(--color-text-1);
+  --el-text-color-regular: var(--color-text-2);
+  --el-text-color-secondary: var(--color-text-3);
+  --el-text-color-placeholder: var(--color-text-3);
+  --el-border-color: var(--color-border-strong);
+  --el-border-color-light: var(--color-border);
+  --el-border-color-lighter: var(--color-border);
+  --el-fill-color-light: var(--color-bg-subtle);
+  --el-fill-color-blank: var(--color-bg-surface);
+  --el-bg-color: var(--color-bg-surface);
+  --el-bg-color-page: var(--color-bg-page);
+  --el-font-family: var(--font-sans);
+  --focus-color: var(--portal-brand);
+}
+
+/* ---------- Element Plus 主题映射：Admin / Agent ---------- */
+.admin-layout {
+  --el-color-primary: var(--admin-accent);
+  --el-color-primary-light-3: #567ee4;
+  --el-color-primary-light-5: #8aa6ec;
+  --el-color-primary-light-7: #b8c9f3;
+  --el-color-primary-light-8: #cfdbf7;
+  --el-color-primary-light-9: #e8eefc;
+  --el-color-primary-dark-2: var(--admin-accent-hover);
+  --el-border-radius-base: var(--radius-sm);
+  --el-border-radius-small: var(--radius-xs);
+  --el-text-color-primary: var(--color-text-1);
+  --el-text-color-regular: var(--color-text-2);
+  --el-text-color-secondary: var(--color-text-3);
+  --el-text-color-placeholder: var(--color-text-3);
+  --el-border-color: var(--color-border-strong);
+  --el-border-color-light: var(--color-border);
+  --el-border-color-lighter: var(--color-border);
+  --el-fill-color-light: var(--color-bg-subtle);
+  --el-fill-color-blank: var(--color-bg-surface);
+  --el-bg-color: var(--color-bg-surface);
+  --el-bg-color-page: var(--color-bg-page);
+  --el-font-family: var(--font-sans);
+  --focus-color: var(--admin-accent);
+}
+
+/* ---------- Element Plus 状态语义映射（全站） ---------- */
+:root {
+  --el-color-success: var(--status-success-fg);
+  --el-color-success-light-3: #5ba677;
+  --el-color-success-light-5: #8ac09e;
+  --el-color-success-light-7: #b9d9c5;
+  --el-color-success-light-8: var(--status-success-border);
+  --el-color-success-light-9: var(--status-success-bg);
+  --el-color-success-dark-2: #10662f;
+
+  --el-color-warning: var(--status-warning-fg);
+  --el-color-warning-light-3: #cb8753;
+  --el-color-warning-light-5: #daa984;
+  --el-color-warning-light-7: #e8cbb5;
+  --el-color-warning-light-8: var(--status-warning-border);
+  --el-color-warning-light-9: var(--status-warning-bg);
+  --el-color-warning-dark-2: #90420a;
+
+  --el-color-danger: var(--status-danger-fg);
+  --el-color-danger-light-3: #ce6060;
+  --el-color-danger-light-5: #dc8e8e;
+  --el-color-danger-light-7: #eabbbb;
+  --el-color-danger-light-8: var(--status-danger-border);
+  --el-color-danger-light-9: var(--status-danger-bg);
+  --el-color-danger-dark-2: #941616;
+
+  --el-color-info: var(--status-neutral-fg);
+  --el-color-info-light-3: #818892;
+  --el-color-info-light-5: #a5aab1;
+  --el-color-info-light-7: #c9ccd0;
+  --el-color-info-light-8: var(--status-neutral-border);
+  --el-color-info-light-9: var(--status-neutral-bg);
+  --el-color-info-dark-2: #3c444f;
+}

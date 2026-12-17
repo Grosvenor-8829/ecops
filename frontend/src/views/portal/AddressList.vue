@@ -10,6 +10,7 @@ import {
   updateMyAddress,
 } from '../../api/portal'
 import type { UserAddressPayload, UserAddressVO } from '../../api/portal'
+import AccountShell from '../../components/AccountShell.vue'
 
 const router = useRouter()
 
@@ -128,10 +129,11 @@ onMounted(loadAddresses)
 </script>
 
 <template>
+  <AccountShell>
   <div class="address-page">
     <div class="page-header">
       <div class="page-header-left">
-        <el-button link type="primary" @click="router.push('/portal/profile')">‹ 返回个人中心</el-button>
+        <el-button link type="primary" class="back-link" @click="router.push('/portal/profile')">‹ 返回个人中心</el-button>
         <h2 class="page-title">收货地址管理</h2>
       </div>
       <el-button type="primary" @click="openCreate">新增地址</el-button>
@@ -147,7 +149,7 @@ onMounted(loadAddresses)
           <div class="address-top">
             <span class="receiver-name">{{ address.receiverName }}</span>
             <span class="receiver-phone">{{ address.receiverPhone }}</span>
-            <el-tag v-if="address.isDefault === 1" type="warning" size="small">默认</el-tag>
+            <span v-if="address.isDefault === 1" class="default-badge">默认</span>
           </div>
           <div class="address-detail">{{ address.receiverAddress }}</div>
         </div>
@@ -198,27 +200,24 @@ onMounted(loadAddresses)
       </template>
     </el-dialog>
   </div>
+  </AccountShell>
 </template>
 
 <style scoped>
 .address-page {
-  max-width: 820px;
-  margin: 0 auto;
   min-width: 0;
-  --el-color-primary: #ff5000;
-  --el-color-primary-light-3: #ff7a33;
-  --el-color-primary-light-5: #ffa366;
-  --el-color-primary-light-7: #ffc199;
-  --el-color-primary-light-8: #ffd1b3;
-  --el-color-primary-light-9: #fff0e6;
-  --el-color-primary-dark-2: #cc4000;
+}
+
+.back-link {
+  display: none;
 }
 
 .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 14px;
 }
 
@@ -232,25 +231,28 @@ onMounted(loadAddresses)
 
 .page-title {
   margin: 0;
-  font-size: 18px;
-  color: #303133;
+  font-size: var(--text-xl);
+  font-weight: 700;
+  color: var(--color-text-1);
 }
 
 .address-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   min-height: 120px;
 }
 
 .address-card {
   display: flex;
-  align-items: center;
-  gap: 16px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
   padding: 16px;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
 }
 
 .address-main {
@@ -267,31 +269,99 @@ onMounted(loadAddresses)
 }
 
 .receiver-name {
-  font-size: 15px;
+  font-size: var(--text-md);
   font-weight: 600;
-  color: #303133;
+  color: var(--color-text-1);
 }
 
 .receiver-phone {
-  font-size: 13px;
-  color: #606266;
+  font-size: var(--text-sm);
+  color: var(--color-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.default-badge {
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--portal-brand-soft);
+  border: 1px solid var(--portal-brand-border);
+  color: var(--portal-brand-ink);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.6;
 }
 
 .address-detail {
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.6;
-  color: #606266;
-  word-break: break-word;
+  color: var(--color-text-2);
+  overflow-wrap: anywhere;
 }
 
 .address-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-shrink: 0;
-  gap: 4px;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+}
+
+.address-actions :deep(.el-button.is-link) {
+  min-height: 36px;
+  padding: 0 6px;
+}
+
+.address-page :deep(.el-input__wrapper) {
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+}
+
+.address-page :deep(.el-dialog) {
+  border-radius: var(--radius-lg);
+}
+
+.address-page :deep(.el-dialog__header) {
+  margin-right: 0;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.address-page :deep(.el-dialog__body) {
+  padding: 16px 20px;
+}
+
+.address-page :deep(.el-dialog__footer) {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--color-border);
+}
+
+.address-page :deep(.el-dialog__footer .el-button) {
+  min-height: 40px;
+}
+
+@media (max-width: 900px) {
+  .address-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .back-link {
+    display: inline-flex;
+  }
 }
 
 @media (max-width: 600px) {
+  .page-header :deep(.el-button.is-link) {
+    min-height: 44px;
+  }
+
+  .page-title {
+    font-size: var(--text-lg);
+  }
+
   .address-card {
     flex-direction: column;
     align-items: stretch;
@@ -301,8 +371,33 @@ onMounted(loadAddresses)
 
   .address-actions {
     justify-content: flex-end;
-    padding-top: 8px;
-    border-top: 1px solid #f5f7fa;
+    padding-top: 6px;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .address-actions :deep(.el-button.is-link) {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  .address-page :deep(.el-input__wrapper) {
+    min-height: 44px;
+  }
+
+  .address-page :deep(.el-dialog__header) {
+    padding: 14px 16px 10px;
+  }
+
+  .address-page :deep(.el-dialog__body) {
+    padding: 14px 16px;
+  }
+
+  .address-page :deep(.el-dialog__footer) {
+    padding: 10px 16px 14px;
+  }
+
+  .address-page :deep(.el-dialog__footer .el-button) {
+    min-height: 44px;
   }
 }
 </style>
