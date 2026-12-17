@@ -7,6 +7,7 @@ import com.ecops.entity.OrderAnomaly;
 import com.ecops.entity.PaymentRecord;
 import com.ecops.entity.RefundRecord;
 import com.ecops.entity.StockFlow;
+import com.ecops.entity.UserMessage;
 import com.ecops.mapper.LogisticsTrackMapper;
 import com.ecops.mapper.OrderAnomalyMapper;
 import com.ecops.mapper.OrderMapper;
@@ -63,19 +64,22 @@ public class AnomalyDetector {
     private final LogisticsTrackMapper logisticsTrackMapper;
     private final StockFlowMapper stockFlowMapper;
     private final OrderAnomalyMapper orderAnomalyMapper;
+    private final UserMessageService userMessageService;
 
     public AnomalyDetector(OrderMapper orderMapper,
                            PaymentRecordMapper paymentRecordMapper,
                            RefundRecordMapper refundRecordMapper,
                            LogisticsTrackMapper logisticsTrackMapper,
                            StockFlowMapper stockFlowMapper,
-                           OrderAnomalyMapper orderAnomalyMapper) {
+                           OrderAnomalyMapper orderAnomalyMapper,
+                           UserMessageService userMessageService) {
         this.orderMapper = orderMapper;
         this.paymentRecordMapper = paymentRecordMapper;
         this.refundRecordMapper = refundRecordMapper;
         this.logisticsTrackMapper = logisticsTrackMapper;
         this.stockFlowMapper = stockFlowMapper;
         this.orderAnomalyMapper = orderAnomalyMapper;
+        this.userMessageService = userMessageService;
     }
 
     /**
@@ -258,7 +262,7 @@ public class AnomalyDetector {
             if (!matcher.getAsBoolean()) {
                 return 0;
             }
-            return saveIfAbsent(order.getOrderNo(), anomalyType);
+            return saveIfAbsent(order, anomalyType);
         } catch (Exception e) {
             log.error("异常判定失败, orderNo={}, type={}", order.getOrderNo(), anomalyType, e);
             return 0;
@@ -269,7 +273,8 @@ public class AnomalyDetector {
      * 持久化异常记录：同一 order_no + anomaly_type 在未解决状态（0未处理/1处理中）
      * 只允许存在一条；已解决（2）后再次命中可重新生成新记录。
      */
-    private int saveIfAbsent(String orderNo, String anomalyType) {
+    private int saveIfAbsent(Order order, String anomalyType) {
+        String orderNo = order.getOrderNo();
         Long unresolved = orderAnomalyMapper.selectCount(new LambdaQueryWrapper<OrderAnomaly>()
                 .eq(OrderAnomaly::getOrderNo, orderNo)
                 .eq(OrderAnomaly::getAnomalyType, anomalyType)
@@ -284,6 +289,13 @@ public class AnomalyDetector {
         anomaly.setAnomalyType(anomalyType);
         anomaly.setStatus(OrderAnomaly.STATUS_UNHANDLED);
         anomaly.setDetectTime(LocalDateTime.now());
-        return orderAnomalyMapper.insert(anomaly);
+        int inserted = orderAnomalyMapper.insert(anomaly);
+        if (inserted > 0) {
+            userMessageService.sendMessage(order.getUserId(), UserMessage.TYPE_ORDER, "订单异常提醒",
+                    "订单 " + orderNo + " 检测到异常（" + anomalyType
+                            + "），已进入多 Agent 协同处理流程。",
+                    "ORDER", orderNo, "/portal/orders");
+        }
+        return inserted;
     }
 }

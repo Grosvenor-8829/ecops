@@ -19,6 +19,7 @@ import com.ecops.entity.OrderItem;
 import com.ecops.entity.PaymentRecord;
 import com.ecops.entity.Sku;
 import com.ecops.entity.Stock;
+import com.ecops.entity.UserMessage;
 import com.ecops.infrastructure.payment.PaymentProvider;
 import com.ecops.mapper.LogisticsTrackMapper;
 import com.ecops.mapper.OperationLogMapper;
@@ -61,6 +62,7 @@ public class AdminOrderService {
     private final OperationLogMapper operationLogMapper;
     private final OrderService orderService;
     private final PaymentProvider paymentProvider;
+    private final UserMessageService userMessageService;
 
     public AdminOrderService(OrderMapper orderMapper,
                              OrderItemMapper orderItemMapper,
@@ -71,7 +73,8 @@ public class AdminOrderService {
                              StockMapper stockMapper,
                              OperationLogMapper operationLogMapper,
                              OrderService orderService,
-                             PaymentProvider paymentProvider) {
+                             PaymentProvider paymentProvider,
+                             UserMessageService userMessageService) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.paymentRecordMapper = paymentRecordMapper;
@@ -82,6 +85,7 @@ public class AdminOrderService {
         this.operationLogMapper = operationLogMapper;
         this.orderService = orderService;
         this.paymentProvider = paymentProvider;
+        this.userMessageService = userMessageService;
     }
 
     /**
@@ -161,6 +165,9 @@ public class AdminOrderService {
                 "订单发货 orderId=" + id + ", orderNo=" + order.getOrderNo()
                         + ", status=" + Order.STATUS_PAID_NOT_SHIPPED + "->" + Order.STATUS_SHIPPED
                         + ", logisticsStatus=" + LogisticsTrack.STATUS_IN_TRANSIT);
+        userMessageService.sendMessage(order.getUserId(), UserMessage.TYPE_ORDER, "订单已发货",
+                "订单 " + order.getOrderNo() + " 已发货，物流运输中，请留意签收。",
+                "ORDER", order.getOrderNo(), "/portal/orders");
         return getOrderDetail(id);
     }
 
@@ -208,6 +215,9 @@ public class AdminOrderService {
                 "取消订单 orderId=" + id + ", orderNo=" + order.getOrderNo()
                         + ", status=" + fromStatus + "->" + Order.STATUS_CANCELLED
                         + ", releasedItems=" + releasedCount + ", skippedItems=" + skippedCount);
+        userMessageService.sendMessage(order.getUserId(), UserMessage.TYPE_ORDER, "订单已取消",
+                "订单 " + order.getOrderNo() + " 已取消。",
+                "ORDER", order.getOrderNo(), "/portal/orders");
         return getOrderDetail(id);
     }
 
@@ -270,6 +280,9 @@ public class AdminOrderService {
                         + ", deductStatus=FAIL"
                         + ", anomalyId=" + anomaly.getId()
                         + ", anomalyType=" + OrderAnomaly.TYPE_E1);
+        userMessageService.sendMessage(order.getUserId(), UserMessage.TYPE_ORDER, "订单异常提醒",
+                "订单 " + order.getOrderNo() + " 出现库存扣减异常（E1），已进入多 Agent 协同处理流程。",
+                "ORDER", order.getOrderNo(), "/portal/orders");
         return getOrderDetail(id);
     }
 

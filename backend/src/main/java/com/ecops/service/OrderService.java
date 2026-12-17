@@ -2,12 +2,14 @@ package com.ecops.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ecops.dto.OrderCreateRequest;
+import com.ecops.dto.OrderItemRequest;
 import com.ecops.entity.Order;
 import com.ecops.entity.OrderItem;
 import com.ecops.entity.Sku;
 import com.ecops.entity.Spu;
 import com.ecops.entity.Stock;
 import com.ecops.entity.StockFlow;
+import com.ecops.entity.UserMessage;
 import com.ecops.mapper.OrderItemMapper;
 import com.ecops.mapper.OrderMapper;
 import com.ecops.mapper.SkuMapper;
@@ -21,6 +23,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -50,27 +56,34 @@ public class OrderService {
     private final SpuMapper spuMapper;
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;
+    private final CartService cartService;
+    private final UserMessageService userMessageService;
 
     public OrderService(StockMapper stockMapper,
                         StockFlowMapper stockFlowMapper,
                         SkuMapper skuMapper,
                         SpuMapper spuMapper,
                         OrderMapper orderMapper,
-                        OrderItemMapper orderItemMapper) {
+                        OrderItemMapper orderItemMapper,
+                        CartService cartService,
+                        UserMessageService userMessageService) {
         this.stockMapper = stockMapper;
         this.stockFlowMapper = stockFlowMapper;
         this.skuMapper = skuMapper;
         this.spuMapper = spuMapper;
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
+        this.cartService = cartService;
+        this.userMessageService = userMessageService;
     }
 
     /**
-     * 下单：按 sku 单价计算总价，写订单与明细，并执行 LOCK 段预占库存。
-     * <p>订单、明细、库存流水在同一事务内，任一步失败全部回滚。</p>
+     * 下单：支持单商品（兼容旧契约）或多商品明细；按 sku 单价汇总总价，
+     * 写订单与多条明细，并在同一事务内逐项执行 LOCK 段预占库存。
+     * <p>订单、明细、库存流水、购物车条目清理在同一事务内，任一步失败全部回滚。</p>
      *
      * @param userId  下单用户ID
-     * @param request 下单请求（skuId / quantity / receiverName / receiverPhone / receiverAddress）
+     * @param request 下单请求（items 或 skuId/quantity；receiverName / receiverPhone / receiverAddress）
      * @return 订单ID
      */
     @Transactional(rollbackFor = Exception.class)
@@ -80,14 +93,6 @@ public class OrderService {
         }
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID不合法");
-        }
-        Long skuId = request.getSkuId();
-        Integer quantity = request.getQuantity();
-        if (skuId == null) {
-            throw new IllegalArgumentException("skuId 不能为空");
-        }
-        if (quantity == null || quantity <= 0) {
-            throw new IllegalArgumentException("购买数量必须大于 0");
         }
 
         String receiverName = trimToNull(request.getReceiverName());
@@ -113,6 +118,102 @@ public class OrderService {
             throw new IllegalArgumentException("收货地址长度不能超过 255");
         }
 
+        List<ResolvedOrderLine> lines = resolveOrderLines(request);
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        for (ResolvedOrderLine line : lines) {
+            totalAmount = totalAmount.add(line.totalPrice());
+        }
+
+        String orderNo = generateOrderNo();
+        Order order = new Order();
+        order.setOrderNo(orderNo);
+        order.setUserId(userId);
+        order.setTotalAmount(totalAmount.setScale(2, RoundingMode.HALF_UP));
+        order.setStatus(Order.STATUS_WAIT_PAY);
+        order.setReceiverName(receiverName);
+        order.setReceiverPhone(receiverPhone);
+        order.setReceiverAddress(receiverAddress);
+        orderMapper.insert(order);
+
+        for (ResolvedOrderLine line : lines) {
+            OrderItem item = new OrderItem();
+            item.setOrderId(order.getId());
+            item.setSkuId(line.skuId());
+            item.setQuantity(line.quantity());
+            item.setPrice(line.unitPrice());
+            item.setTotalPrice(line.totalPrice());
+            orderItemMapper.insert(item);
+        }
+
+        // 第一段：下单预占（逐项执行，任一失败由事务整体回滚）
+        for (ResolvedOrderLine line : lines) {
+            lockStock(orderNo, line.skuId(), line.quantity());
+        }
+
+        // 购物车下单：同一事务内软删除对应购物车条目
+        cartService.removeSelectedItems(userId, request.getCartItemIds());
+
+        userMessageService.sendMessage(userId, UserMessage.TYPE_ORDER, "订单已创建，待支付",
+                "订单 " + orderNo + " 已提交，金额 ¥" + order.getTotalAmount().toPlainString()
+                        + "，请尽快完成支付。",
+                "ORDER", orderNo, "/portal/orders");
+        return order.getId();
+    }
+
+    /**
+     * 解析并校验下单明细：items 非空时使用 items（重复 SKU 合并数量），否则兼容旧 skuId/quantity。
+     */
+    private List<ResolvedOrderLine> resolveOrderLines(OrderCreateRequest request) {
+        Map<Long, Integer> merged = new LinkedHashMap<>();
+        List<OrderItemRequest> itemRequests = request.getItems();
+        if (itemRequests != null && !itemRequests.isEmpty()) {
+            for (OrderItemRequest itemRequest : itemRequests) {
+                if (itemRequest == null) {
+                    throw new IllegalArgumentException("订单明细不能为空");
+                }
+                Long skuId = itemRequest.getSkuId();
+                Integer quantity = itemRequest.getQuantity();
+                if (skuId == null) {
+                    throw new IllegalArgumentException("skuId 不能为空");
+                }
+                if (quantity == null || quantity <= 0) {
+                    throw new IllegalArgumentException("购买数量必须大于 0");
+                }
+                int mergedQuantity = merged.merge(skuId, quantity, Integer::sum);
+                if (mergedQuantity <= 0) {
+                    throw new IllegalArgumentException("购买数量不合法");
+                }
+            }
+        } else {
+            Long skuId = request.getSkuId();
+            Integer quantity = request.getQuantity();
+            if (skuId == null) {
+                throw new IllegalArgumentException("skuId 不能为空");
+            }
+            if (quantity == null || quantity <= 0) {
+                throw new IllegalArgumentException("购买数量必须大于 0");
+            }
+            merged.put(skuId, quantity);
+        }
+        if (merged.isEmpty()) {
+            throw new IllegalArgumentException("订单明细不能为空");
+        }
+
+        List<ResolvedOrderLine> lines = new ArrayList<>(merged.size());
+        List<Long> sortedSkuIds = new ArrayList<>(merged.keySet());
+        sortedSkuIds.sort(Long::compareTo);
+        for (Long skuId : sortedSkuIds) {
+            Integer quantity = merged.get(skuId);
+            Sku sku = requireOnShelfSku(skuId);
+            BigDecimal unitPrice = sku.getPrice();
+            BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity))
+                    .setScale(2, RoundingMode.HALF_UP);
+            lines.add(new ResolvedOrderLine(skuId, quantity, unitPrice, lineTotal));
+        }
+        return lines;
+    }
+
+    private Sku requireOnShelfSku(Long skuId) {
         Sku sku = skuMapper.selectById(skuId);
         if (sku == null || Integer.valueOf(1).equals(sku.getIsDeleted())) {
             throw new IllegalArgumentException("商品不存在：skuId=" + skuId);
@@ -125,33 +226,11 @@ public class OrderService {
                 || !Integer.valueOf(Spu.STATUS_ON).equals(spu.getStatus())) {
             throw new IllegalArgumentException("商品已下架：skuId=" + skuId);
         }
+        return sku;
+    }
 
-        BigDecimal unitPrice = sku.getPrice();
-        BigDecimal totalAmount = unitPrice.multiply(BigDecimal.valueOf(quantity))
-                .setScale(2, RoundingMode.HALF_UP);
-
-        String orderNo = generateOrderNo();
-        Order order = new Order();
-        order.setOrderNo(orderNo);
-        order.setUserId(userId);
-        order.setTotalAmount(totalAmount);
-        order.setStatus(Order.STATUS_WAIT_PAY);
-        order.setReceiverName(receiverName);
-        order.setReceiverPhone(receiverPhone);
-        order.setReceiverAddress(receiverAddress);
-        orderMapper.insert(order);
-
-        OrderItem item = new OrderItem();
-        item.setOrderId(order.getId());
-        item.setSkuId(skuId);
-        item.setQuantity(quantity);
-        item.setPrice(unitPrice);
-        item.setTotalPrice(totalAmount);
-        orderItemMapper.insert(item);
-
-        // 第一段：下单预占
-        lockStock(orderNo, skuId, quantity);
-        return order.getId();
+    private record ResolvedOrderLine(Long skuId, Integer quantity,
+                                     BigDecimal unitPrice, BigDecimal totalPrice) {
     }
 
     private String trimToNull(String value) {

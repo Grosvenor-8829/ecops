@@ -6,6 +6,11 @@ body {
   overflow-x: clip;
 }
 
+/* 始终预留竖向滚动条槽位，避免长/短页面切换时居中布局与导航左右抖动 */
+html {
+  scrollbar-gutter: stable;
+}
+
 #app {
   min-height: 100vh;
 }

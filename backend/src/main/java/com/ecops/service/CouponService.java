@@ -10,6 +10,7 @@ import com.ecops.dto.UserCouponVO;
 import com.ecops.entity.CouponTemplate;
 import com.ecops.entity.OperationLog;
 import com.ecops.entity.UserCoupon;
+import com.ecops.entity.UserMessage;
 import com.ecops.mapper.CouponTemplateMapper;
 import com.ecops.mapper.OperationLogMapper;
 import com.ecops.mapper.UserCouponMapper;
@@ -41,13 +42,16 @@ public class CouponService {
     private final CouponTemplateMapper couponTemplateMapper;
     private final UserCouponMapper userCouponMapper;
     private final OperationLogMapper operationLogMapper;
+    private final UserMessageService userMessageService;
 
     public CouponService(CouponTemplateMapper couponTemplateMapper,
                          UserCouponMapper userCouponMapper,
-                         OperationLogMapper operationLogMapper) {
+                         OperationLogMapper operationLogMapper,
+                         UserMessageService userMessageService) {
         this.couponTemplateMapper = couponTemplateMapper;
         this.userCouponMapper = userCouponMapper;
         this.operationLogMapper = operationLogMapper;
+        this.userMessageService = userMessageService;
     }
 
     /**
@@ -143,6 +147,9 @@ public class CouponService {
         userCouponMapper.insert(userCoupon);
 
         saveIssueLog(userCoupon.getId(), userId, templateId, template.getName(), source);
+        userMessageService.sendMessage(userId, UserMessage.TYPE_COUPON, "收到优惠券",
+                "您收到一张「" + template.getName() + "」优惠券，可在我的优惠券中查看使用。",
+                "COUPON", String.valueOf(userCoupon.getId()), "/portal/coupons");
         return userCoupon.getId();
     }
 

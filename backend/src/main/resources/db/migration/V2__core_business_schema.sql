@@ -320,6 +320,55 @@ CREATE TABLE user_address
   COLLATE = utf8mb4_general_ci COMMENT ='用户收货地址表';
 
 -- ---------------------------------------------------------------------
+-- 用户购物车表（每个用户同一 SKU 仅一条有效记录，逻辑唯一由服务层保证）
+-- ---------------------------------------------------------------------
+CREATE TABLE cart_item
+(
+    id         BIGINT     NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id    BIGINT     NOT NULL COMMENT '用户ID（逻辑外键 -> sys_user.id）',
+    sku_id     BIGINT     NOT NULL COMMENT 'SKU ID（逻辑外键 -> sku.id）',
+    quantity   INT        NOT NULL DEFAULT 1 COMMENT '购买数量',
+    created_at DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    created_by BIGINT     DEFAULT NULL COMMENT '创建人',
+    updated_by BIGINT     DEFAULT NULL COMMENT '更新人',
+    is_deleted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否删除：1是 0否',
+    PRIMARY KEY (id),
+    KEY idx_cart_item_user_id (user_id),
+    KEY idx_cart_item_sku_id (sku_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='用户购物车表';
+
+-- ---------------------------------------------------------------------
+-- 用户消息表（前台消息中心，业务写入钩子生成）
+-- ---------------------------------------------------------------------
+CREATE TABLE user_message
+(
+    id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id      BIGINT       NOT NULL COMMENT '用户ID（逻辑外键 -> sys_user.id）',
+    title        VARCHAR(100) NOT NULL COMMENT '消息标题',
+    content      VARCHAR(500) NOT NULL COMMENT '消息内容',
+    message_type VARCHAR(16)  NOT NULL COMMENT '消息类型：ORDER/COUPON/SYSTEM',
+    biz_type     VARCHAR(32)  DEFAULT NULL COMMENT '业务类型，如 ORDER/COUPON',
+    biz_id       VARCHAR(64)  DEFAULT NULL COMMENT '业务对象ID（订单号/优惠券ID等）',
+    target_path  VARCHAR(255) DEFAULT NULL COMMENT '前端跳转路径，如 /portal/orders',
+    is_read      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否已读：1是 0否',
+    read_at      DATETIME     DEFAULT NULL COMMENT '已读时间',
+    created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    created_by   BIGINT       DEFAULT NULL COMMENT '创建人',
+    updated_by   BIGINT       DEFAULT NULL COMMENT '更新人',
+    is_deleted   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否删除：1是 0否',
+    PRIMARY KEY (id),
+    KEY idx_user_message_user_id (user_id),
+    KEY idx_user_message_type (message_type),
+    KEY idx_user_message_is_read (is_read)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4
+  COLLATE = utf8mb4_general_ci COMMENT ='用户消息表';
+
+-- ---------------------------------------------------------------------
 -- 操作日志表（最小字段集，至少保留 created_at）
 -- ---------------------------------------------------------------------
 CREATE TABLE operation_log

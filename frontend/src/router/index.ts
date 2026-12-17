@@ -34,6 +34,18 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '商品详情' },
       },
       {
+        path: 'cart',
+        name: 'PortalCart',
+        component: () => import('../views/portal/CartView.vue'),
+        meta: { title: '购物车', requiresAuth: true },
+      },
+      {
+        path: 'messages',
+        name: 'PortalMessages',
+        component: () => import('../views/portal/MessagesView.vue'),
+        meta: { title: '消息中心', requiresAuth: true },
+      },
+      {
         path: 'order/confirm',
         name: 'PortalOrderConfirm',
         component: () => import('../views/portal/OrderConfirm.vue'),
@@ -141,6 +153,12 @@ const routes: RouteRecordRaw[] = [
         name: 'AdminUserList',
         component: () => import('../views/admin/UserList.vue'),
         meta: { title: '用户权限', roles: ['ADMIN'] },
+      },
+      {
+        path: 'messages',
+        name: 'AdminMessageManage',
+        component: () => import('../views/admin/MessageManage.vue'),
+        meta: { title: '消息管理' },
       },
     ],
   },

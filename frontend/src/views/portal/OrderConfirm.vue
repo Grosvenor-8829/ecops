@@ -1,15 +1,29 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { createPortalOrder, getPortalProductDetail, listMyAddresses } from '../../api/portal'
-import type { PortalProductDetailVO, PortalSkuVO, UserAddressVO } from '../../api/portal'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  createPortalOrder,
+  getPortalProductDetail,
+  listMyAddresses,
+  listMyCart,
+} from '../../api/portal'
+import type {
+  CartItemVO,
+  PortalOrderCreateRequest,
+  PortalProductDetailVO,
+  PortalSkuVO,
+  UserAddressVO,
+} from '../../api/portal'
 
 const route = useRoute()
 const router = useRouter()
 
+const fromCart = computed(() => route.query.from === 'cart')
+
 const detail = ref<PortalProductDetailVO | null>(null)
 const sku = ref<PortalSkuVO | null>(null)
+const cartItems = ref<CartItemVO[]>([])
 const loading = ref(false)
 const submitting = ref(false)
 const quantity = ref(1)
@@ -22,12 +36,42 @@ const form = reactive({
   receiverAddress: '',
 })
 
+const hasOrderItems = computed(() =>
+  fromCart.value ? cartItems.value.length > 0 : Boolean(detail.value && sku.value),
+)
+
+const cartHasInvalid = computed(
+  () => fromCart.value && cartItems.value.some((item) => !item.valid),
+)
+
 const totalAmount = computed(() => {
+  if (fromCart.value) {
+    return cartItems.value
+      .reduce(
+        (sum, item) => sum + Number(item.subtotal ?? Number(item.price ?? 0) * item.quantity),
+        0,
+      )
+      .toFixed(2)
+  }
   if (!sku.value) {
     return '0.00'
   }
   return (Number(sku.value.price) * quantity.value).toFixed(2)
 })
+
+function parseCartIds(value: unknown): number[] {
+  if (typeof value !== 'string') {
+    return []
+  }
+  const ids: number[] = []
+  for (const part of value.split(',')) {
+    const parsed = Number(part.trim())
+    if (Number.isInteger(parsed) && parsed > 0 && !ids.includes(parsed)) {
+      ids.push(parsed)
+    }
+  }
+  return ids
+}
 
 async function loadProduct() {
   const spuId = Number(route.query.spuId)
@@ -40,7 +84,6 @@ async function loadProduct() {
   if (Number.isInteger(queryQuantity) && queryQuantity > 0) {
     quantity.value = Math.min(queryQuantity, 99)
   }
-  loading.value = true
   try {
     detail.value = await getPortalProductDetail(spuId)
     sku.value = detail.value.skus.find((item) => item.id === skuId) ?? null
@@ -49,8 +92,25 @@ async function loadProduct() {
     }
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '加载商品信息失败')
-  } finally {
-    loading.value = false
+  }
+}
+
+async function loadCartItems() {
+  const ids = parseCartIds(route.query.cartItemIds)
+  if (!ids.length) {
+    ElMessage.error('缺少购物车商品信息，请重新选择')
+    return
+  }
+  try {
+    const all = await listMyCart()
+    const idSet = new Set(ids)
+    const selected = all.filter((item) => idSet.has(item.id))
+    if (selected.length !== ids.length) {
+      ElMessage.error('部分购物车商品已失效，请返回购物车重新选择')
+    }
+    cartItems.value = selected
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加载购物车商品失败')
   }
 }
 
@@ -78,8 +138,38 @@ function handleReceiverInput() {
   selectedAddressId.value = null
 }
 
+async function handleAbandon() {
+  try {
+    await ElMessageBox.confirm(
+      '确定放弃本次订单吗？已填写的收货信息不会保存，也不会生成订单。',
+      '放弃订单',
+      {
+        type: 'warning',
+        confirmButtonText: '放弃订单',
+        cancelButtonText: '继续结算',
+      },
+    )
+  } catch {
+    return
+  }
+  if (fromCart.value) {
+    router.push('/portal/cart')
+    return
+  }
+  const spuId = detail.value?.id ?? Number(route.query.spuId)
+  if (Number.isInteger(spuId) && spuId > 0) {
+    router.push(`/portal/products/${spuId}`)
+  } else {
+    router.push('/portal')
+  }
+}
+
 async function submitOrder() {
-  if (!detail.value || !sku.value) {
+  if (!hasOrderItems.value) {
+    return
+  }
+  if (fromCart.value && cartHasInvalid.value) {
+    ElMessage.error('存在已下架或失效商品，请返回购物车调整')
     return
   }
   const receiverName = form.receiverName.trim()
@@ -97,16 +187,32 @@ async function submitOrder() {
     ElMessage.warning('请输入收货地址')
     return
   }
+
+  const payload: PortalOrderCreateRequest = {
+    receiverName,
+    receiverPhone,
+    receiverAddress,
+  }
+  if (fromCart.value) {
+    payload.items = cartItems.value.map((item) => ({
+      skuId: item.skuId,
+      quantity: item.quantity,
+    }))
+    payload.cartItemIds = cartItems.value.map((item) => item.id)
+  } else {
+    if (!sku.value) {
+      return
+    }
+    payload.skuId = sku.value.id
+    payload.quantity = quantity.value
+  }
+
   submitting.value = true
   try {
-    const orderId = await createPortalOrder({
-      skuId: sku.value.id,
-      quantity: quantity.value,
-      receiverName,
-      receiverPhone,
-      receiverAddress,
-    })
+    const orderId = await createPortalOrder(payload)
     ElMessage.success(`下单成功，订单ID：${orderId}`)
+    window.dispatchEvent(new CustomEvent('ecops:cart-updated'))
+    window.dispatchEvent(new CustomEvent('ecops:unread-updated'))
     router.replace('/portal/orders')
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '下单失败，请稍后重试')
@@ -115,20 +221,62 @@ async function submitOrder() {
   }
 }
 
-function formatPrice(value: number) {
-  return `¥${Number(value).toFixed(2)}`
+function formatPrice(value: number | null | undefined) {
+  return value === null || value === undefined ? '-' : `¥${Number(value).toFixed(2)}`
 }
 
-onMounted(() => {
-  loadProduct()
+onMounted(async () => {
+  loading.value = true
+  try {
+    if (fromCart.value) {
+      await loadCartItems()
+    } else {
+      await loadProduct()
+    }
+  } finally {
+    loading.value = false
+  }
   loadAddresses()
 })
 </script>
 
 <template>
   <div v-loading="loading" class="order-confirm">
-    <template v-if="detail && sku">
-      <el-card class="product-card" shadow="never">
+    <template v-if="hasOrderItems">
+      <el-card v-if="fromCart" class="product-card cart-items-card" shadow="never">
+        <div class="cart-confirm-head">
+          <span class="section-title">商品清单</span>
+          <span class="cart-confirm-count">共 {{ cartItems.length }} 件商品</span>
+        </div>
+        <div class="confirm-item-list">
+          <div
+            v-for="item in cartItems"
+            :key="item.id"
+            class="confirm-item"
+            :class="{ 'is-invalid': !item.valid }"
+          >
+            <div class="confirm-cover">{{ item.coverPlaceholder || '商品' }}</div>
+            <div class="confirm-info">
+              <div class="confirm-name">{{ item.spuName || '商品已失效' }}</div>
+              <div class="confirm-sku">
+                {{ item.skuName }}
+                <span v-if="item.specName"> / {{ item.specName }}</span>
+              </div>
+              <el-tag v-if="!item.valid" type="info" size="small">
+                {{ item.invalidReason || '商品已失效' }}
+              </el-tag>
+            </div>
+            <div class="confirm-price-col">
+              <span class="confirm-unit-price">
+                {{ formatPrice(item.price) }} × {{ item.quantity }}
+              </span>
+              <span class="confirm-subtotal">{{ formatPrice(item.subtotal) }}</span>
+            </div>
+          </div>
+        </div>
+      </el-card>
+
+      <el-card v-else-if="detail && sku" class="product-card" shadow="never">
         <div class="product-image">{{ detail.coverPlaceholder || '商品' }}</div>
         <div class="product-info">
           <h3 class="product-name">{{ detail.spuName }}</h3>
@@ -209,24 +357,36 @@ onMounted(() => {
       </el-card>
 
       <div class="settlement-bar">
-        <div class="settlement-summary">
-          合计
-          <span class="settlement-amount">¥{{ totalAmount }}</span>
-        </div>
-        <el-button
-          class="settlement-submit"
-          type="primary"
-          size="large"
-          :loading="submitting"
-          @click="submitOrder"
-        >
-          提交订单
+        <el-button class="settlement-abandon" plain @click="handleAbandon">
+          放弃订单
         </el-button>
+        <div class="settlement-right">
+          <div class="settlement-summary">
+            <span v-if="fromCart" class="settlement-count">共 {{ cartItems.length }} 件</span>
+            合计
+            <span class="settlement-amount">¥{{ totalAmount }}</span>
+          </div>
+          <el-button
+            class="settlement-submit"
+            type="primary"
+            size="large"
+            :loading="submitting"
+            :disabled="fromCart && cartHasInvalid"
+            @click="submitOrder"
+          >
+            提交订单
+          </el-button>
+        </div>
       </div>
     </template>
 
-    <el-empty v-else-if="!loading" description="商品信息不可用，请重新选择商品">
-      <el-button type="primary" @click="router.push('/portal')">返回商城</el-button>
+    <el-empty
+      v-else-if="!loading"
+      :description="fromCart ? '购物车商品不可用，请重新选择' : '商品信息不可用，请重新选择商品'"
+    >
+      <el-button type="primary" @click="router.push(fromCart ? '/portal/cart' : '/portal')">
+        {{ fromCart ? '返回购物车' : '返回商城' }}
+      </el-button>
     </el-empty>
   </div>
 </template>
@@ -252,6 +412,109 @@ onMounted(() => {
 .product-card :deep(.el-card__body) {
   display: flex;
   gap: 20px;
+}
+
+.product-card.cart-items-card :deep(.el-card__body) {
+  display: block;
+  padding: 16px;
+}
+
+.cart-confirm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.cart-confirm-count {
+  font-size: 12px;
+  color: #909399;
+}
+
+.confirm-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirm-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px;
+  border: 1px solid #f0f2f5;
+  border-radius: 6px;
+}
+
+.confirm-item.is-invalid {
+  background: #fafafa;
+}
+
+.confirm-cover {
+  flex: 0 0 76px;
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #fff1e8 0%, #ffe0cc 100%);
+  color: #d97a4a;
+  font-size: 12px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.confirm-name {
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-sku {
+  max-width: 100%;
+  font-size: 12px;
+  color: #909399;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.confirm-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.confirm-unit-price {
+  font-size: 12px;
+  color: #909399;
+  white-space: nowrap;
+}
+
+.confirm-subtotal {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ff5000;
+  white-space: nowrap;
 }
 
 .product-image {
@@ -406,8 +669,8 @@ onMounted(() => {
   z-index: 101;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 24px;
+  justify-content: space-between;
+  gap: 16px;
   max-width: 1200px;
   margin: 0 auto;
   padding: 12px 16px;
@@ -419,9 +682,26 @@ onMounted(() => {
   box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
 }
 
+.settlement-abandon {
+  min-height: 40px;
+}
+
+.settlement-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-left: auto;
+}
+
 .settlement-summary {
   font-size: 14px;
   color: #606266;
+}
+
+.settlement-count {
+  margin-right: 8px;
+  font-size: 13px;
+  color: #909399;
 }
 
 .settlement-amount {
@@ -442,6 +722,11 @@ onMounted(() => {
     padding: 12px;
   }
 
+  .product-card.cart-items-card :deep(.el-card__body) {
+    display: block;
+    padding: 12px;
+  }
+
   .product-image {
     width: 100%;
     height: 180px;
@@ -452,16 +737,54 @@ onMounted(() => {
     margin-top: 8px;
   }
 
+  .confirm-item {
+    gap: 10px;
+    padding: 8px;
+  }
+
+  .confirm-cover {
+    flex-basis: 60px;
+    width: 60px;
+    height: 60px;
+  }
+
+  .confirm-unit-price {
+    font-size: 11px;
+  }
+
   .settlement-bar {
     max-width: none;
+    gap: 8px;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
     border: none;
     border-top: 1px solid #ebeef5;
     border-radius: 0;
   }
 
+  .settlement-abandon {
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+
+  .settlement-right {
+    gap: 10px;
+  }
+
+  .settlement-summary {
+    font-size: 13px;
+  }
+
+  .settlement-count {
+    display: none;
+  }
+
   .settlement-amount {
-    font-size: 20px;
+    margin-left: 4px;
+    font-size: 18px;
+  }
+
+  .settlement-submit {
+    min-width: 88px;
   }
 }
 </style>

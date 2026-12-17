@@ -9,7 +9,7 @@
 --        operator / 123456 -> OPERATOR
 --        user     / 123456 -> USER（user id=1，与演示订单 user_id=1 对齐）
 --   3. 菜单对应后台最终菜单：工作台、商品、分类、库存、订单、异常、Agent任务、
---      审批中心、回放、用户权限（含按钮级权限示例）。
+--      审批中心、回放、用户权限、消息管理（含按钮级权限示例）。
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -29,7 +29,7 @@ INSERT INTO sys_user (id, username, password, nickname, phone, email, role_id, i
 (3, 'operator', '$2a$10$7JSZ3tIXsXuyFDW2mHoDFekrXEuYiyY0HUB/HgSVfKGdvHShp76AO', '运营人员', '13800000002', 'operator@ecops.demo', 2, 1);
 
 -- ---------------------------------------------------------------------
--- 后台菜单 10 条 + 用户权限按钮 3 条
+-- 后台菜单 11 条 + 用户权限按钮 3 条
 -- ---------------------------------------------------------------------
 INSERT INTO sys_menu
 (id, parent_id, menu_name, menu_type, path, component, permission, icon, sort_order, is_visible, is_enabled)
@@ -46,12 +46,13 @@ VALUES
 (10, 0, '用户权限', 2, '/admin/users', 'views/admin/UserList', 'admin:user:list', 'User', 10, 1, 1),
 (11, 10, '新增用户', 3, NULL, NULL, 'admin:user:add', NULL, 1, 1, 1),
 (12, 10, '编辑用户', 3, NULL, NULL, 'admin:user:edit', NULL, 2, 1, 1),
-(13, 10, '删除用户', 3, NULL, NULL, 'admin:user:delete', NULL, 3, 1, 1);
+(13, 10, '删除用户', 3, NULL, NULL, 'admin:user:delete', NULL, 3, 1, 1),
+(14, 0, '消息管理', 2, '/admin/messages', 'views/admin/MessageManage', 'admin:message:send', 'Bell', 11, 1, 1);
 
 -- ---------------------------------------------------------------------
--- 角色菜单关联：ADMIN 全部，OPERATOR 排除用户权限，USER 无后台菜单
+-- 角色菜单关联：ADMIN 全部，OPERATOR 排除用户权限但含消息管理，USER 无后台菜单
 -- ---------------------------------------------------------------------
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (1, 7), (1, 8), (1, 9), (1, 10),
-(1, 11), (1, 12), (1, 13),
-(2, 1), (2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (2, 8), (2, 9);
+(1, 11), (1, 12), (1, 13), (1, 14),
+(2, 1), (2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7), (2, 8), (2, 9), (2, 14);

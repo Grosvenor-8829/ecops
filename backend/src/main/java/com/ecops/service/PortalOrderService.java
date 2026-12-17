@@ -8,6 +8,7 @@ import com.ecops.dto.OrderVO;
 import com.ecops.entity.Order;
 import com.ecops.entity.OrderItem;
 import com.ecops.entity.PaymentRecord;
+import com.ecops.entity.UserMessage;
 import com.ecops.infrastructure.payment.PaymentProvider;
 import com.ecops.mapper.OrderItemMapper;
 import com.ecops.mapper.OrderMapper;
@@ -31,17 +32,20 @@ public class PortalOrderService {
     private final PaymentRecordMapper paymentRecordMapper;
     private final OrderService orderService;
     private final PaymentProvider paymentProvider;
+    private final UserMessageService userMessageService;
 
     public PortalOrderService(OrderMapper orderMapper,
                               OrderItemMapper orderItemMapper,
                               PaymentRecordMapper paymentRecordMapper,
                               OrderService orderService,
-                              PaymentProvider paymentProvider) {
+                              PaymentProvider paymentProvider,
+                              UserMessageService userMessageService) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.paymentRecordMapper = paymentRecordMapper;
         this.orderService = orderService;
         this.paymentProvider = paymentProvider;
+        this.userMessageService = userMessageService;
     }
 
     /**
@@ -100,6 +104,11 @@ public class PortalOrderService {
             }
             orderService.deductStock(order.getOrderNo(), item.getSkuId(), item.getQuantity());
         }
+
+        userMessageService.sendMessage(order.getUserId(), UserMessage.TYPE_ORDER, "订单支付成功",
+                "订单 " + order.getOrderNo() + " 已支付成功，金额 ¥"
+                        + order.getTotalAmount().toPlainString() + "，等待发货。",
+                "ORDER", order.getOrderNo(), "/portal/orders");
     }
 
     /**

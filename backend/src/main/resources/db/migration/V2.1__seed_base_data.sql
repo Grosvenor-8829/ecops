@@ -448,6 +448,23 @@ INSERT INTO user_address (id, user_id, receiver_name, receiver_phone, receiver_a
 (4, 3, '运营人员', '13800000002', '杭州市西湖区演示中心 A 座 1201', 1);
 
 -- ---------------------------------------------------------------------
+-- 演示购物车 2 条（user id=1）
+-- ---------------------------------------------------------------------
+INSERT INTO cart_item (id, user_id, sku_id, quantity) VALUES
+(1, 1, 1001, 2),
+(2, 1, 1004, 1);
+
+-- ---------------------------------------------------------------------
+-- 演示消息 5 条（ORDER/COUPON/SYSTEM，含未读与已读）
+-- ---------------------------------------------------------------------
+INSERT INTO user_message (id, user_id, title, content, message_type, biz_type, biz_id, target_path, is_read, read_at, created_at) VALUES
+(1, 1, '订单已发货', '您的订单 EC-DEMO-E3-001 已发货，物流运输中，请留意签收。', 'ORDER', 'ORDER', 'EC-DEMO-E3-001', '/portal/orders', 0, NULL, DATE_SUB(NOW(), INTERVAL 120 MINUTE)),
+(2, 1, '收到优惠券', '您收到一张满100减10优惠券，可在我的优惠券中查看使用。', 'COUPON', 'COUPON', '1', '/portal/coupons', 0, NULL, DATE_SUB(NOW(), INTERVAL 1440 MINUTE)),
+(3, 1, '订单支付成功', '订单 EC-DEMO-E2-001 已支付成功，我们将尽快为您安排发货。', 'ORDER', 'ORDER', 'EC-DEMO-E2-001', '/portal/orders', 1, DATE_SUB(NOW(), INTERVAL 4300 MINUTE), DATE_SUB(NOW(), INTERVAL 4380 MINUTE)),
+(4, 1, '欢迎使用 ECops 商城', '当前为毕业设计演示环境，订单异常将由多 Agent 协同处理与回放。', 'SYSTEM', 'SYSTEM', NULL, '/portal', 1, DATE_SUB(NOW(), INTERVAL 4320 MINUTE), DATE_SUB(NOW(), INTERVAL 4320 MINUTE)),
+(5, 2, '运营后台就绪', '商品、库存、订单与 Agent 任务已在后台运行，可前往工作台查看。', 'SYSTEM', 'SYSTEM', NULL, '/admin', 0, NULL, DATE_SUB(NOW(), INTERVAL 60 MINUTE));
+
+-- ---------------------------------------------------------------------
 -- 固定演示订单 8 笔（覆盖 E1~E5；后续产生的动态时间条件以 NOW() 为基准）
 -- ---------------------------------------------------------------------
 INSERT INTO `order` (id, order_no, user_id, total_amount, status, paid_at, receiver_name, receiver_phone, receiver_address, created_at) VALUES

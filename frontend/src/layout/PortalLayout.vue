@@ -1,13 +1,22 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { getUnreadMessageCount, listMyCart } from '../api/portal'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
 const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
+const cartCount = ref(0)
+const unreadCount = ref(0)
+
+const isMineActive = computed(() =>
+  ['/portal/profile', '/portal/addresses', '/portal/orders', '/portal/coupons'].some((path) =>
+    route.path.startsWith(path),
+  ),
+)
 
 watch(
   () => route.query.keyword,
@@ -15,6 +24,53 @@ watch(
     keyword.value = typeof value === 'string' ? value : ''
   },
 )
+
+async function refreshCartCount() {
+  if (!authStore.isLoggedIn) {
+    cartCount.value = 0
+    return
+  }
+  try {
+    const cart = await listMyCart()
+    cartCount.value = cart.length
+  } catch {
+    // 角标加载失败不影响页面浏览
+  }
+}
+
+async function refreshUnreadCount() {
+  if (!authStore.isLoggedIn) {
+    unreadCount.value = 0
+    return
+  }
+  try {
+    const unread = await getUnreadMessageCount()
+    unreadCount.value = unread.total ?? 0
+  } catch {
+    // 角标加载失败不影响页面浏览
+  }
+}
+
+async function refreshBadges() {
+  if (!authStore.isLoggedIn) {
+    cartCount.value = 0
+    unreadCount.value = 0
+    return
+  }
+  await Promise.all([refreshCartCount(), refreshUnreadCount()])
+}
+
+function badgeText(value: number) {
+  return value > 99 ? '99+' : String(value)
+}
+
+function handleCartUpdated() {
+  refreshCartCount()
+}
+
+function handleUnreadUpdated() {
+  refreshUnreadCount()
+}
 
 function submitSearch() {
   const kw = keyword.value.trim()
@@ -25,11 +81,36 @@ function handleLogout() {
   authStore.logout()
   router.push('/portal')
 }
+
+watch(
+  () => authStore.isLoggedIn,
+  () => {
+    refreshBadges()
+  },
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    refreshBadges()
+  },
+)
+
+onMounted(() => {
+  refreshBadges()
+  window.addEventListener('ecops:cart-updated', handleCartUpdated)
+  window.addEventListener('ecops:unread-updated', handleUnreadUpdated)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('ecops:cart-updated', handleCartUpdated)
+  window.removeEventListener('ecops:unread-updated', handleUnreadUpdated)
+})
 </script>
 
 <template>
   <div class="portal-layout">
-    <!-- 顶部导航：PC 为通栏（Logo + 搜索框 + 订单/优惠券/用户），H5 为吸顶精简导航 -->
+    <!-- 顶部导航：PC 为通栏（Logo + 搜索框 + 购物车/消息/个人中心），H5 为吸顶精简导航 -->
     <header class="portal-header">
       <div class="header-inner">
         <router-link to="/portal" class="logo">ECops 商城</router-link>
@@ -51,7 +132,7 @@ function handleLogout() {
           </button>
         </div>
 
-        <!-- H5 搜索折叠为放大镜图标 -->
+        <!-- 兼容保留：移动端始终展示真实搜索框，此按钮不显示 -->
         <button class="search-trigger" type="button" aria-label="搜索" @click="submitSearch">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="11" cy="11" r="7" />
@@ -61,8 +142,18 @@ function handleLogout() {
 
         <nav class="header-actions">
           <router-link class="header-action" to="/portal">首页</router-link>
-          <router-link class="header-action" to="/portal/orders">我的订单</router-link>
-          <router-link class="header-action" to="/portal/coupons">我的优惠券</router-link>
+          <router-link class="header-action" to="/portal/cart">
+            购物车
+            <span v-if="authStore.isLoggedIn && cartCount > 0" class="nav-badge">
+              {{ badgeText(cartCount) }}
+            </span>
+          </router-link>
+          <router-link class="header-action" to="/portal/messages">
+            消息
+            <span v-if="authStore.isLoggedIn && unreadCount > 0" class="nav-badge">
+              {{ badgeText(unreadCount) }}
+            </span>
+          </router-link>
           <template v-if="authStore.isLoggedIn">
             <router-link class="header-action header-user-link" to="/portal/profile">
               {{ authStore.user?.nickname || authStore.user?.username }}
@@ -92,46 +183,61 @@ function handleLogout() {
         class="tab"
         :class="{ 'is-active': route.path === '/portal' }"
       >
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 10.5 12 3l9 7.5" />
-          <path d="M5.5 9.5V21h13V9.5" />
-        </svg>
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5 12 3l9 7.5" />
+            <path d="M5.5 9.5V21h13V9.5" />
+          </svg>
+        </span>
         <span>首页</span>
       </router-link>
 
       <router-link
-        to="/portal/orders"
+        to="/portal/cart"
         class="tab"
-        :class="{ 'is-active': route.path.startsWith('/portal/orders') }"
+        :class="{ 'is-active': route.path.startsWith('/portal/cart') }"
       >
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3z" />
-          <path d="M9 8h6M9 12h6" />
-        </svg>
-        <span>订单</span>
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="20" r="1.5" />
+            <circle cx="18" cy="20" r="1.5" />
+            <path d="M3 4h2l2.5 11h10.5l2-8H6" />
+          </svg>
+          <span v-if="authStore.isLoggedIn && cartCount > 0" class="tab-badge">
+            {{ badgeText(cartCount) }}
+          </span>
+        </span>
+        <span>购物车</span>
       </router-link>
 
       <router-link
-        to="/portal/coupons"
+        to="/portal/messages"
         class="tab"
-        :class="{ 'is-active': route.path.startsWith('/portal/coupons') }"
+        :class="{ 'is-active': route.path.startsWith('/portal/messages') }"
       >
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7z" />
-          <path d="M12 8v8" stroke-dasharray="2 2" />
-        </svg>
-        <span>优惠券</span>
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z" />
+            <path d="M8 9h8M8 13h5" />
+          </svg>
+          <span v-if="authStore.isLoggedIn && unreadCount > 0" class="tab-badge">
+            {{ badgeText(unreadCount) }}
+          </span>
+        </span>
+        <span>消息</span>
       </router-link>
 
       <router-link
         to="/portal/profile"
         class="tab"
-        :class="{ 'is-active': route.path.startsWith('/portal/profile') || route.path.startsWith('/portal/addresses') }"
+        :class="{ 'is-active': isMineActive }"
       >
-        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
-        </svg>
+        <span class="tab-icon-wrap">
+          <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4.5 21c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
+          </svg>
+        </span>
         <span>我的</span>
       </router-link>
     </nav>
@@ -256,6 +362,21 @@ function handleLogout() {
   color: #ff5000;
 }
 
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
 .header-user {
   max-width: 110px;
   overflow: hidden;
@@ -308,9 +429,34 @@ function handleLogout() {
   color: #ff5000;
 }
 
+.tab-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+}
+
 .tab-icon {
   width: 22px;
   height: 22px;
+}
+
+.tab-badge {
+  position: absolute;
+  top: -5px;
+  right: -11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ff4d4f;
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  box-sizing: border-box;
 }
 
 /* ---------- H5 断点 ---------- */
@@ -355,7 +501,7 @@ function handleLogout() {
     display: none;
   }
 
-  /* H5 已有底部 Tab 栏承载订单/优惠券/我的入口，顶部右侧隐藏 */
+  /* H5 已有底部 Tab 栏承载购物车/消息/我的入口，顶部右侧隐藏 */
   .header-actions {
     display: none;
   }

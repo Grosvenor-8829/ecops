@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getPortalProductDetail } from '../../api/portal'
+import { addToCart as addCartItemApi, getPortalProductDetail } from '../../api/portal'
 import type { PortalProductDetailVO } from '../../api/portal'
 import { useAuthStore } from '../../stores/auth'
 
@@ -14,6 +14,7 @@ const detail = ref<PortalProductDetailVO | null>(null)
 const selectedSkuId = ref<number | null>(null)
 const quantity = ref(1)
 const loading = ref(false)
+const addingToCart = ref(false)
 
 const selectedSku = computed(() =>
   detail.value?.skus.find((sku) => sku.id === selectedSkuId.value) ?? null,
@@ -68,6 +69,28 @@ function selectSku(skuId: number) {
   selectedSkuId.value = skuId
 }
 
+async function addToCart() {
+  if (!detail.value || !selectedSku.value) {
+    ElMessage.warning('请先选择商品规格')
+    return
+  }
+  if (!authStore.isLoggedIn) {
+    ElMessage.warning('请先登录后再加入购物车')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  addingToCart.value = true
+  try {
+    await addCartItemApi({ skuId: selectedSku.value.id, quantity: quantity.value })
+    ElMessage.success('已加入购物车')
+    window.dispatchEvent(new CustomEvent('ecops:cart-updated'))
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '加入购物车失败')
+  } finally {
+    addingToCart.value = false
+  }
+}
+
 function buyNow() {
   if (!detail.value || !selectedSku.value) {
     ElMessage.warning('请先选择商品规格')
@@ -100,15 +123,12 @@ onMounted(loadDetail)
     <template v-if="detail">
       <div class="detail-layout">
         <div class="detail-main">
-          <div class="cover-card">
-            <el-button
-              class="back-link"
-              link
-              type="primary"
-              @click="router.push('/portal')"
-            >
+          <div class="detail-nav">
+            <el-button link type="primary" @click="router.push('/portal')">
               ← 返回商品列表
             </el-button>
+          </div>
+          <div class="cover-card">
             <div class="cover-visual">{{ detail.coverPlaceholder || '商品' }}</div>
           </div>
 
@@ -190,6 +210,16 @@ onMounted(loadDetail)
           </div>
 
           <div class="buy-row">
+            <el-button
+              type="primary"
+              plain
+              size="large"
+              class="cart-button"
+              :loading="addingToCart"
+              @click="addToCart"
+            >
+              加入购物车
+            </el-button>
             <el-button type="primary" size="large" class="buy-button" @click="buyNow">
               立即购买
             </el-button>
@@ -211,9 +241,21 @@ onMounted(loadDetail)
           <span class="mobile-buy-label">当前价</span>
           <span class="mobile-buy-amount">{{ formatPrice(displayPrice) }}</span>
         </div>
-        <el-button type="primary" size="large" class="mobile-buy-button" @click="buyNow">
-          立即购买
-        </el-button>
+        <div class="mobile-buy-actions">
+          <el-button
+            type="primary"
+            plain
+            size="large"
+            class="mobile-cart-button"
+            :loading="addingToCart"
+            @click="addToCart"
+          >
+            加入购物车
+          </el-button>
+          <el-button type="primary" size="large" class="mobile-buy-button" @click="buyNow">
+            立即购买
+          </el-button>
+        </div>
       </div>
     </template>
 
@@ -249,20 +291,19 @@ onMounted(loadDetail)
   min-width: 0;
 }
 
+.detail-nav {
+  align-self: flex-start;
+  margin-bottom: -6px;
+}
+
 .cover-card {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  padding: 16px 20px 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
   border: 1px solid #ebeef5;
   border-radius: 8px;
   background: #fff;
-}
-
-.back-link {
-  align-self: flex-start;
-  margin-bottom: 10px;
-  padding: 0;
 }
 
 .cover-visual {
@@ -530,11 +571,15 @@ onMounted(loadDetail)
 }
 
 .buy-row {
+  display: flex;
+  gap: 10px;
   margin-bottom: 16px;
 }
 
-.buy-button {
-  width: 100%;
+.buy-button,
+.cart-button {
+  flex: 1;
+  min-width: 0;
   min-height: 46px;
 }
 
@@ -581,6 +626,11 @@ onMounted(loadDetail)
 
   .detail-main {
     display: contents;
+  }
+
+  .detail-nav {
+    order: 0;
+    margin-bottom: 0;
   }
 
   .cover-card {
@@ -683,8 +733,20 @@ onMounted(loadDetail)
     color: #ff5000;
   }
 
+  .mobile-buy-actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .mobile-cart-button {
+    min-width: 104px;
+    min-height: 42px;
+  }
+
   .mobile-buy-button {
-    min-width: 132px;
+    min-width: 100px;
     min-height: 42px;
   }
 }

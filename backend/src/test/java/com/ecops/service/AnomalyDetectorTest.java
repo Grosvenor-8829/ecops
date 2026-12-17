@@ -40,6 +40,8 @@ class AnomalyDetectorTest {
     private StockFlowMapper stockFlowMapper;
     @Mock
     private OrderAnomalyMapper orderAnomalyMapper;
+    @Mock
+    private UserMessageService userMessageService;
 
     @InjectMocks
     private AnomalyDetector anomalyDetector;

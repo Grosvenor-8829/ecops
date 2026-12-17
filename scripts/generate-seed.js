@@ -266,6 +266,46 @@ const userAddresses = [
   { id: 4, user_id: 3, receiver_name: '运营人员', receiver_phone: '13800000002', receiver_address: '杭州市西湖区演示中心 A 座 1201', is_default: 1 },
 ]
 
+// 演示购物车 2 条（user id=1：SKU 1001 数量 2、SKU 1004 数量 1）
+const cartItems = [
+  { id: 1, user_id: 1, sku_id: 1001, quantity: 2 },
+  { id: 2, user_id: 1, sku_id: 1004, quantity: 1 },
+]
+
+// 演示消息 5 条（覆盖 ORDER/COUPON/SYSTEM 与未读/已读）
+const userMessages = [
+  {
+    id: 1, user_id: 1, title: '订单已发货',
+    content: '您的订单 EC-DEMO-E3-001 已发货，物流运输中，请留意签收。',
+    message_type: 'ORDER', biz_type: 'ORDER', biz_id: 'EC-DEMO-E3-001',
+    target_path: '/portal/orders', is_read: 0, read_at_min: null, created_at_min: 120,
+  },
+  {
+    id: 2, user_id: 1, title: '收到优惠券',
+    content: '您收到一张满100减10优惠券，可在我的优惠券中查看使用。',
+    message_type: 'COUPON', biz_type: 'COUPON', biz_id: '1',
+    target_path: '/portal/coupons', is_read: 0, read_at_min: null, created_at_min: 1440,
+  },
+  {
+    id: 3, user_id: 1, title: '订单支付成功',
+    content: '订单 EC-DEMO-E2-001 已支付成功，我们将尽快为您安排发货。',
+    message_type: 'ORDER', biz_type: 'ORDER', biz_id: 'EC-DEMO-E2-001',
+    target_path: '/portal/orders', is_read: 1, read_at_min: 4300, created_at_min: 4380,
+  },
+  {
+    id: 4, user_id: 1, title: '欢迎使用 ECops 商城',
+    content: '当前为毕业设计演示环境，订单异常将由多 Agent 协同处理与回放。',
+    message_type: 'SYSTEM', biz_type: 'SYSTEM', biz_id: null,
+    target_path: '/portal', is_read: 1, read_at_min: 4320, created_at_min: 4320,
+  },
+  {
+    id: 5, user_id: 2, title: '运营后台就绪',
+    content: '商品、库存、订单与 Agent 任务已在后台运行，可前往工作台查看。',
+    message_type: 'SYSTEM', biz_type: 'SYSTEM', biz_id: null,
+    target_path: '/admin', is_read: 0, read_at_min: null, created_at_min: 60,
+  },
+]
+
 // 8 笔固定演示订单，覆盖 E1~E5（V2.2 异常全部引用这些订单号）
 const demoOrders = [
   {
@@ -435,6 +475,24 @@ lines.push('-- -----------------------------------------------------------------
 lines.push('INSERT INTO user_address (id, user_id, receiver_name, receiver_phone, receiver_address, is_default) VALUES')
 userAddresses.forEach((a, i) => {
   lines.push(`(${a.id}, ${a.user_id}, ${q(a.receiver_name)}, ${q(a.receiver_phone)}, ${q(a.receiver_address)}, ${a.is_default})${i < userAddresses.length - 1 ? ',' : ';'}`)
+})
+lines.push('')
+lines.push('-- ---------------------------------------------------------------------')
+lines.push('-- 演示购物车 2 条（user id=1）')
+lines.push('-- ---------------------------------------------------------------------')
+lines.push('INSERT INTO cart_item (id, user_id, sku_id, quantity) VALUES')
+cartItems.forEach((c, i) => {
+  lines.push(`(${c.id}, ${c.user_id}, ${c.sku_id}, ${c.quantity})${i < cartItems.length - 1 ? ',' : ';'}`)
+})
+lines.push('')
+lines.push('-- ---------------------------------------------------------------------')
+lines.push('-- 演示消息 5 条（ORDER/COUPON/SYSTEM，含未读与已读）')
+lines.push('-- ---------------------------------------------------------------------')
+lines.push('INSERT INTO user_message (id, user_id, title, content, message_type, biz_type, biz_id, target_path, is_read, read_at, created_at) VALUES')
+userMessages.forEach((m, i) => {
+  const bizId = m.biz_id === null ? 'NULL' : q(m.biz_id)
+  const readAt = m.read_at_min === null ? 'NULL' : agoMin(m.read_at_min)
+  lines.push(`(${m.id}, ${m.user_id}, ${q(m.title)}, ${q(m.content)}, ${q(m.message_type)}, ${q(m.biz_type)}, ${bizId}, ${q(m.target_path)}, ${m.is_read}, ${readAt}, ${agoMin(m.created_at_min)})${i < userMessages.length - 1 ? ',' : ';'}`)
 })
 lines.push('')
 lines.push('-- ---------------------------------------------------------------------')

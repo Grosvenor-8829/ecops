@@ -94,6 +94,7 @@ async function handlePay(order: OrderVO) {
   try {
     await payPortalOrder(order.id)
     ElMessage.success('支付成功')
+    window.dispatchEvent(new CustomEvent('ecops:unread-updated'))
     await loadOrders()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '支付失败')
